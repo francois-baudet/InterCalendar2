@@ -174,6 +174,21 @@ function buildTimeline(planningRows) {
     `;
 }
 
+// Cases à cocher des personnes (paramètres) : une intervention peut avoir
+// plusieurs assignés. Le changement est propagé par wireEditableFields.
+function assigneesField(task) {
+    const people = getSettings().people;
+    const assigned = task.assignees || [];
+    const boxes = people.length === 0
+        ? "<span class=\"settings-hint\">Aucune personne définie (voir Paramètres).</span>"
+        : people.map(name => `
+            <label class="assignee-option">
+                <input type="checkbox" data-assignee value="${escapeHtml(name)}" ${assigned.includes(name) ? "checked" : ""}>
+                ${escapeHtml(name)}
+            </label>`).join("");
+    return `<dt>Assigné à</dt><dd class="assignee-list">${boxes}</dd>`;
+}
+
 function renderTaskModalContent(task) {
     return `
         <h3 id="modal-title"> ${escapeHtml(task.nc)} —  ${escapeHtml(task.msn || "?")}</h3>
@@ -190,6 +205,8 @@ function renderTaskModalContent(task) {
             ${editableField("Heure intervention", "heure_inter", task.heure_inter)}
             ${statusField("Status intervention")}
             ${field("Date planifiée", task.plannedDate)}
+            ${getCustomFields().map(f => editableField(f.label, f.id, task[f.id] || "")).join("")}
+            ${assigneesField(task)}
         </dl>
 
         <h4>Planning (msn ${escapeHtml(task.msn || "?")})</h4>
@@ -205,6 +222,17 @@ function wireEditableFields(content, task) {
             input.dispatchEvent(new CustomEvent("task-field-change", {
                 bubbles: true,
                 detail: { nc: task.nc, changes: { [field]: event.target.value } },
+            }));
+        });
+    });
+
+    // Assignation : on renvoie la liste complète des personnes cochées.
+    content.querySelectorAll("[data-assignee]").forEach(input => {
+        input.addEventListener("change", () => {
+            const assignees = [...content.querySelectorAll("[data-assignee]:checked")].map(box => box.value);
+            input.dispatchEvent(new CustomEvent("task-field-change", {
+                bubbles: true,
+                detail: { nc: task.nc, changes: { assignees } },
             }));
         });
     });

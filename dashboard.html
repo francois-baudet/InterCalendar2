@@ -14,6 +14,8 @@
     <section class="toolbar">
         <button id="connect-folder" type="button">Connecter les dossiers réseau</button>
         <button id="refresh-sources" type="button" disabled>Rafraîchir</button>
+        <button id="open-settings" type="button">Paramètres</button>
+        <button id="forget-folders" type="button">Oublier les dossiers</button>
         <span id="status-label" class="status-label">Non connecté.</span>
     </section>
     <section class="toolbar-hints" id="folder-hints">
@@ -100,6 +102,22 @@
         </div>
     </div>
 
+    <!-- Paramètres de l'application (bouton « Paramètres », voir js/settings.js) -->
+    <div id="settings-modal" class="modal-overlay" hidden>
+        <div class="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+            <button id="settings-close" class="modal-close" type="button" aria-label="Fermer">×</button>
+            <h2 id="settings-title">Paramètres</h2>
+            <form id="settings-form">
+                <div id="settings-body"></div>
+                <div class="settings-actions">
+                    <button type="button" id="settings-reset">Valeurs par défaut</button>
+                    <button type="button" id="settings-cancel">Annuler</button>
+                    <button type="submit" id="settings-save">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!--
         Scripts classiques (pas de type="module") : ouvrir cette page en
@@ -109,6 +127,7 @@
         autre est chargé avant lui).
     -->
     <script src="js/config.js"></script>
+    <script src="js/settings.js"></script>
     <script src="js/state.js"></script>
     <script src="js/indexeddb.js"></script>
     <script src="js/excel-utils.js"></script>

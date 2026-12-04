@@ -33,6 +33,18 @@ async function idbGet(key) {
     });
 }
 
+// Efface tous les handles de dossiers (et les dates de cache des xlsx) : il
+// faudra reconnecter les dossiers au prochain clic sur « Connecter ».
+async function idbClearAll() {
+    const db = await openHandleDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(HANDLE_STORE_NAME, "readwrite");
+        tx.objectStore(HANDLE_STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+    });
+}
+
 async function idbSet(key, value) {
     const db = await openHandleDB();
     return new Promise((resolve, reject) => {

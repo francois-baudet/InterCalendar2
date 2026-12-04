@@ -80,6 +80,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     state.refreshButton = document.getElementById("refresh-sources");
 
     wireTimeSlotModal();
+    wireSettingsModal();
+
+    // Paramètres modifiés : si un nom de fichier source a changé, on relit les
+    // sources ; sinon on redessine seulement (cartes, filtres, regroupement).
+    document.addEventListener("settings-changed", async event => {
+        if (event.detail.sourcesChanged && !state.refreshButton.disabled) {
+            await loadAllSources();
+        } else {
+            refreshView();
+        }
+    });
 
     // Fermeture de la modale de détail (voir modal.js) : bouton, clic sur le
     // fond, ou touche Échap.
@@ -175,6 +186,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     state.refreshButton.addEventListener("click", () => refreshAllSources());
+
+    // Efface les dossiers mémorisés (IndexedDB) en cas de problème d'accès :
+    // il faut alors les reconnecter avec « Connecter les dossiers réseau ».
+    document.getElementById("forget-folders").addEventListener("click", async () => {
+        if (!confirm("Oublier les dossiers connectés ? Il faudra les sélectionner à nouveau.")) return;
+        try {
+            await idbClearAll();
+            state.directoryHandles = { contourExportPlanning: null, dashboardData: null };
+            state.refreshButton.disabled = true;
+            renderFolderHints();
+            setStatus("Dossiers oubliés. Cliquez sur « Connecter les dossiers réseau ».");
+        } catch (err) {
+            console.error(err);
+            setStatus(`Erreur : ${err.message}`);
+        }
+    });
 
     renderBacklog();
     renderCalendarView(onDrop);

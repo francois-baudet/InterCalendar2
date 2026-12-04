@@ -99,21 +99,17 @@ function createTaskCard(task, options = {}) {
         headerRow.appendChild(createStatusInterSelect(task));
     }
 
-    const description = document.createElement("div");
-    description.className = "task-card-comment";
-    description.textContent = `${task.description || "(aucune description)"} - ${task.equipement}`;
+    // Corps de la carte : champs cochés dans les paramètres (voir settings.js).
+    const context = options.hideStatusSelect ? "planning" : "backlog";
+    const lines = cardFieldLines(task, context);
 	
-    const footer = document.createElement("div");
-    footer.className = "task-card-footer";
-
-    const heure = document.createElement("span");
-    heure.textContent = task.heure_inter || "";
-
-    footer.appendChild(heure);
-
     card.appendChild(headerRow);
-    card.appendChild(description);
-    card.appendChild(footer);
+    lines.forEach(line => {
+        const row = document.createElement("div");
+        row.className = "task-card-comment";
+        row.textContent = `${line.label} : ${line.text}`;
+        card.appendChild(row);
+    });
 
     card.draggable = true;
     card.addEventListener("dragstart", event => {
@@ -180,6 +176,7 @@ function createMsnGroupCard(msn, groupTasks, options = {}) {
 // seule tâche reste une carte simple, plusieurs deviennent une carte groupe.
 // Partagé par le kanban (backlog.js) et le calendrier (calendar.js).
 function renderGroupedTaskCards(container, tasks, options = {}) {
+    const { grouping } = getSettings();
     const groups = new Map();
     tasks.forEach(task => {
         const key = task.msn || "";
@@ -188,7 +185,8 @@ function renderGroupedTaskCards(container, tasks, options = {}) {
     });
 
     groups.forEach((groupTasks, msn) => {
-        if (groupTasks.length === 1) {
+        const grouped = grouping.enabled && groupTasks.length > 1 && groupTasks.length >= grouping.minCount;
+        if (!grouped) {
             container.appendChild(createTaskCard(groupTasks[0], options));
         } else {
             container.appendChild(createMsnGroupCard(msn, groupTasks, options));

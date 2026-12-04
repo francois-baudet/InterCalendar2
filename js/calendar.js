@@ -222,7 +222,7 @@ function renderTasksInDay(dayCell, dateStr) {
     const existingBadge = dayCell.querySelector(".day-msn-badge");
     if (existingBadge) existingBadge.remove();
 
-    const dayTasks = state.tasks.filter(task => task.plannedDate === dateStr);
+    const dayTasks = state.tasks.filter(task => task.plannedDate === dateStr && passesFilters(task));
 
     // Regroupées par msn, comme dans le backlog.
     renderGroupedTaskCards(content, dayTasks, { hideStatusSelect: true });

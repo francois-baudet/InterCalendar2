@@ -83,9 +83,10 @@ function parseContourExportPlanningSheet(sheet) {
 }
 
 async function importOpenNcSynthesis() {
-    const raw = await readJsonFile(state.directoryHandles.dashboardData, OPEN_NC_JSON, null);
+    const fileName = getSourceFile("openNcJson");
+    const raw = await readJsonFile(state.directoryHandles.dashboardData, fileName, null);
     if (!Array.isArray(raw)) {
-        throw new Error(`Fichier introuvable ou invalide (liste attendue) dans le dossier JSON : "${OPEN_NC_JSON}"`);
+        throw new Error(`Fichier introuvable ou invalide (liste attendue) dans le dossier JSON : "${fileName}"`);
     }
 
     const str = value => String(value ?? "").trim();
@@ -114,7 +115,7 @@ async function importOpenNcSynthesis() {
 const ZAES_PLACEHOLDER_NUMBERS = ["N/A", "***", "NC???"];
 
 async function importZaes() {
-    const raw = await readJsonFile(state.directoryHandles.dashboardData, ZAES_JSON, null);
+    const raw = await readJsonFile(state.directoryHandles.dashboardData, getSourceFile("zaesJson"), null);
     state.zaesNc = {};
     if (!Array.isArray(raw)) return;
 
@@ -142,7 +143,7 @@ async function importContourExportPlanning(force) {
     const config = DIRECTORIES.contourExportPlanning;
     state.contourExportPlanning = await importIfChanged(
         "contourExportPlanning",
-        handle => getFileHandleByPrefix(handle, config.xlsxPrefix),
+        handle => getFileHandleByPrefix(handle, getSourceFile("planningXlsxPrefix")),
         parseContourExportPlanningSheet,
         config,
         force
@@ -152,7 +153,7 @@ async function importContourExportPlanning(force) {
 async function loadInterventionState() {
     const config = DIRECTORIES.dashboardData;
     const handle = state.directoryHandles.dashboardData;
-    state.interventionState = await readJsonFile(handle, config.interventionStateJson, {});
+    state.interventionState = await readJsonFile(handle, getSourceFile("interventionStateJson"), {});
 }
 
 // Relit le fichier, applique la modif d'une seule entrée (par nc), réécrit.
@@ -161,7 +162,7 @@ async function loadInterventionState() {
 async function saveInterventionEntry(nc, changes) {
     const config = DIRECTORIES.dashboardData;
     const handle = state.directoryHandles.dashboardData;
-    const fresh = await readJsonFile(handle, config.interventionStateJson, {});
+    const fresh = await readJsonFile(handle, getSourceFile("interventionStateJson"), {});
 
     fresh[nc] = {
         ...(fresh[nc] || {}),
@@ -169,7 +170,7 @@ async function saveInterventionEntry(nc, changes) {
         lastModified: new Date().toISOString(),
     };
 
-    await writeJsonFile(handle, config.interventionStateJson, fresh);
+    await writeJsonFile(handle, getSourceFile("interventionStateJson"), fresh);
     state.interventionState = fresh;
 }
 
@@ -219,8 +220,11 @@ function buildTasks() {
             heure_inter: entry.heure_inter || "",
             status_inter: entry.status_inter || "",
             plannedDate: entry.plannedDate || null,
+            assignees: Array.isArray(entry.assignees) ? entry.assignees : [],
             planningRows,
             currentStation: currentStationFromPlanning(planningRows),
+            // Champs personnalisés (paramètres) : valeurs saisies dans la fiche.
+            ...Object.fromEntries(getCustomFields().map(f => [f.id, entry[f.id] || ""])),
         };
     };
 

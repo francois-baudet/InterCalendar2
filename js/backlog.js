@@ -19,6 +19,7 @@ function renderBacklog() {
 
     const tasks = state.tasks.filter(task => {
         if (task.source !== state.backlogSource) return false;
+        if (!passesFilters(task)) return false;
         if (task.status_nc.toLowerCase() !== "ouvert") return false;
         return isOverdueView
             ? Boolean(task.plannedDate) && task.plannedDate < today
