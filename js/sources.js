@@ -1,6 +1,5 @@
-// Import des sources (xlsx planning + JSON Open NC, généré par Excel à chaque
-// sauvegarde) + gestion du fichier mutable intervention-state2.json + jointure
-// en mémoire des 3 sources.
+// Import des sources (onglets du backlog = fichiers JSON, planning xlsx) +
+// gestion du fichier mutable intervention-state2.json + jointure en mémoire.
 //
 // Fonctions :
 // - msnJoinKey(value) : clé de jointure d'un msn (chiffres seuls, sans zéros de tête).
@@ -8,14 +7,14 @@
 //   son JSON), et écrit le JSON.
 // - parseContourExportPlanningSheet(sheet) : transforme la feuille planning en
 //   { msn: [lignes de poste] }.
-// - importOpenNcSynthesis() : lit le JSON des NC et remplit state.openNcSynthesis.
+// - importBacklogTabs() : lit le JSON de chaque onglet du backlog (paramètres) et
+//   remplit state.sourceRecords ; renvoie les libellés des fichiers introuvables.
 // - importContourExportPlanning(force) : importe le planning contour-export.
 // - loadInterventionState() : lit intervention-state2.json.
 // - saveInterventionEntry(nc, changes) : relit, modifie une NC, réécrit le fichier.
 // - isAlertPoste(label) : vrai pour les postes Painting / Waiting.
 // - currentStationFromPlanning(planningRows) : station actuelle d'un msn.
-// - buildTasks() : fusionne NC, état d'intervention et planning dans state.tasks.
-
+// - buildTasks() : fusionne NC des onglets, état d'intervention et planning dans state.tasks.
 
 // Les msn ne s'écrivent pas forcément de façon identique d'une source à
 // l'autre (préfixe, espaces, tirets, zéros non significatifs...) : la
@@ -26,16 +25,14 @@ function msnJoinKey(value) {
     return digits.replace(/^0+(?=\d)/, "");
 }
 
-// Les JSON (Open NC, planning) vivent tous dans le dossier dashboardData
-// (à côté de intervention-state2.json). Le JSON Open NC est produit par Excel
-// et lu tel quel ; seul le planning contour-export est importé depuis un xlsx.
+// Les JSON (onglets, planning) vivent dans le dossier dashboardData (à côté de
+// intervention-state2.json). Les JSON des onglets sont produits ailleurs (Excel)
+// et lus tels quels ; seul le planning contour-export est importé depuis un xlsx.
 //
 // Ne reparse le xlsx que si son File.lastModified a changé depuis le dernier
 // import réussi (mémorisé dans IndexedDB, sous "mtime:<key>") : sinon on
-// recharge simplement le JSON déjà généré. Évite de reparser un classeur
-// entier (beaucoup plus coûteux qu'un JSON) à chaque simple rechargement de
-// page. `force: true` (bouton "Rafraîchir les sources Excel") court-circuite
-// ce cache et reparse systématiquement.
+// recharge simplement le JSON déjà généré. `force: true` (bouton "Rafraîchir")
+// court-circuite ce cache et reparse systématiquement.
 async function importIfChanged(key, getFileHandle, parseSheet, config, force) {
     const writeHandle = state.directoryHandles.dashboardData;
     const cacheKey = `mtime:${key}`;
@@ -82,61 +79,57 @@ function parseContourExportPlanningSheet(sheet) {
     return byMsn;
 }
 
-async function importOpenNcSynthesis() {
-    const fileName = getSourceFile("openNcJson");
-    const raw = await readJsonFile(state.directoryHandles.dashboardData, fileName, null);
-    if (!Array.isArray(raw)) {
-        throw new Error(`Fichier introuvable ou invalide (liste attendue) dans le dossier JSON : "${fileName}"`);
+// Lit chaque onglet du backlog : son fichier JSON, et la colonne qui porte le
+// NC, le msn, le statut et les descriptions (rôles de l'onglet, voir settings.js).
+// Une NC n'apparaît qu'une fois (première occurrence, tous onglets confondus) ;
+// les lignes vides ou marqueurs (N/A, ***, NC???) sont ignorées.
+async function importBacklogTabs() {
+    const dir = state.directoryHandles.dashboardData;
+    const str = value => String(value ?? "").trim();
+    const seen = new Set();
+    const records = {};
+    const missing = [];
+
+    for (const tab of getTabs()) {
+        const raw = await readJsonFile(dir, tab.file, null);
+        if (!Array.isArray(raw)) {
+            records[tab.id] = {};
+            state.jsonKeys[tab.id] = [];
+            missing.push(tab.label);
+            continue;
+        }
+
+        const roles = tab.roles;
+        const openValues = (tab.openValues || []).map(v => v.toLowerCase());
+        state.jsonKeys[tab.id] = Object.keys(raw[0] || {});
+
+        const byNc = {};
+        raw.forEach(row => {
+            const nc = str(row[roles.nc]);
+            if (IGNORED_NC_VALUES.includes(nc) || seen.has(nc)) return;
+            seen.add(nc);
+
+            const status = str(row[roles.status]);
+            const isOpen = openValues.includes(status.toLowerCase());
+            byNc[nc] = {
+                nc,
+                raw: row,
+                msn: str(row[roles.msn]),
+                // "Ouvert" = à traiter (statut listé dans openValues), "Clos" sinon.
+                // Une ligne sans statut reste hors backlog (ni ouvert ni clos).
+                status_nc: !status ? "" : (isOpen ? "Ouvert" : "Clos"),
+                date_reception: str(row[roles.dateReception]).slice(0, 10) || null,
+                equipement: str(row[roles.equipement]),
+                description: str(row[roles.description]),
+                commentaire: str(row[roles.commentaire]),
+            };
+        });
+        records[tab.id] = byNc;
     }
 
-    const str = value => String(value ?? "").trim();
-    const byNc = {};
-    raw.forEach(row => {
-        const nc = str(row["NC"]);
-        if (!nc) return;
-
-        byNc[nc] = {
-            nc,
-            msn: str(row["Avion"]),
-            status_nc: str(row["Closed"]),
-            date_reception: str(row["Date de reception"]).slice(0, 10) || null,
-            equipement: str(row["Equipement"]),
-            description: str(row["Description"]),
-            commentaire: str(row["Commentaires"]),
-        };
-    });
-    state.openNcSynthesis = byNc;
-}
-
-// Lit Zaes.json (historique ZAES) et le ramène à la forme des NC Open NC, pour
-// que backlog, calendrier et modale l'affichent de la même façon. Clé = colonne
-// "Defect number" ; les lignes vides, "N/A", "***" ou "NC???" sont ignorées, de
-// même que les doublons (on garde la première occurrence).
-const ZAES_PLACEHOLDER_NUMBERS = ["N/A", "***", "NC???"];
-
-async function importZaes() {
-    const raw = await readJsonFile(state.directoryHandles.dashboardData, getSourceFile("zaesJson"), null);
-    state.zaesNc = {};
-    if (!Array.isArray(raw)) return;
-
-    const str = value => String(value ?? "").trim();
-    raw.forEach(row => {
-        const nc = str(row["Defect number"]);
-        if (!nc || ZAES_PLACEHOLDER_NUMBERS.includes(nc) || state.zaesNc[nc]) return;
-
-        const status = str(row["Status"]);
-        state.zaesNc[nc] = {
-            nc,
-            msn: str(row["MSN"]),
-            // Même convention que l'Open NC : "Ouvert" = à traiter, "Clos" sinon.
-            // Une ligne sans statut reste hors backlog (ni ouvert ni clos).
-            status_nc: !status ? "" : (status.toLowerCase() === "closed" ? "Clos" : "Ouvert"),
-            date_reception: str(row["AIB Date Request"]).slice(0, 10) || null,
-            equipement: str(row["Equipmt type"]),
-            description: str(row["Descriptif NC"]),
-            commentaire: str(row["Comment"]),
-        };
-    });
+    state.sourceRecords = records;
+    invalidateRowsCache();
+    return missing;
 }
 
 async function importContourExportPlanning(force) {
@@ -151,7 +144,6 @@ async function importContourExportPlanning(force) {
 }
 
 async function loadInterventionState() {
-    const config = DIRECTORIES.dashboardData;
     const handle = state.directoryHandles.dashboardData;
     state.interventionState = await readJsonFile(handle, getSourceFile("interventionStateJson"), {});
 }
@@ -160,7 +152,6 @@ async function loadInterventionState() {
 // Ce cycle relire->fusionner->écrire limite la casse en cas d'écriture
 // concurrente par un autre utilisateur du dashboard.
 async function saveInterventionEntry(nc, changes) {
-    const config = DIRECTORIES.dashboardData;
     const handle = state.directoryHandles.dashboardData;
     const fresh = await readJsonFile(handle, getSourceFile("interventionStateJson"), {});
 
@@ -203,18 +194,19 @@ function currentStationFromPlanning(planningRows) {
     return past ? past.poste_planning : "";
 }
 
-// Une tâche par NC des deux sources ; `source` ("openNc" | "zaes") indique
-// d'où elle vient. Les deux partagent interventionState (clé = nc) et le
-// planning contour-export (jointure par msn). Le backlog n'affiche que la
-// source active (state.backlogSource) ; le calendrier affiche les deux.
+// Une tâche par NC de chaque onglet. `source` = id de l'onglet, `tone` = couleur
+// de l'onglet (classe CSS). Tous partagent interventionState (clé = nc) et le
+// planning contour-export (jointure par msn). Le backlog n'affiche que l'onglet
+// actif (state.backlogSource) ; le calendrier affiche les NC planifiées de tous.
 function buildTasks() {
-    const toTask = (nc, source) => {
+    const toTask = (nc, tab) => {
         const entry = state.interventionState[nc.nc] || {};
         const planningRows = state.contourExportPlanning[msnJoinKey(nc.msn)] || [];
 
         return {
             ...nc,
-            source,
+            source: tab.id,
+            tone: `tone-${tab.color}`,
             ic: entry.ic || "",
             poste_ic: entry.poste_ic || "",
             heure_inter: entry.heure_inter || "",
@@ -228,8 +220,7 @@ function buildTasks() {
         };
     };
 
-    state.tasks = [
-        ...Object.values(state.openNcSynthesis).map(nc => toTask(nc, "openNc")),
-        ...Object.values(state.zaesNc).map(nc => toTask(nc, "zaes")),
-    ];
+    state.tasks = getTabs().flatMap(tab =>
+        Object.values(state.sourceRecords[tab.id] || {}).map(nc => toTask(nc, tab))
+    );
 }

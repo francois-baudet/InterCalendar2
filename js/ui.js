@@ -35,20 +35,27 @@ function hideFolderHints() {
     if (container) container.hidden = true;
 }
 
+// Message de statut après import : nombre de NC, et fichiers d'onglet introuvables.
+function sourcesStatusMessage(prefix, missing) {
+    const count = state.tasks.length;
+    const tabs = getTabs().length;
+    const absent = missing && missing.length ? ` Fichier(s) introuvable(s) : ${missing.join(", ")}.` : "";
+    return `${prefix} — ${count} NC sur ${tabs} onglet(s).${absent}`;
+}
+
 // Le rendu (buildTasks + backlog + calendrier) passe par refreshView() (main.js).
 async function loadAllSources() {
     setStatus("Chargement des sources...");
     try {
-        await Promise.all([
-            importOpenNcSynthesis(),
-            importZaes(),
+        const [missing] = await Promise.all([
+            importBacklogTabs(),
             importContourExportPlanning(),
             loadInterventionState(),
         ]);
         refreshView();
         state.refreshButton.disabled = false;
         hideFolderHints();
-        setStatus(`Connecté — ${Object.keys(state.openNcSynthesis).length} NC SEP, ${Object.keys(state.zaesNc).length} lignes Zaes.`);
+        setStatus(sourcesStatusMessage("Connecté", missing));
     } catch (err) {
         console.error(err);
         setStatus(`Erreur de chargement : ${err.message}`);
@@ -60,9 +67,9 @@ async function refreshAllSources() {
     try {
         // Relit le JSON Open NC ; force=true contourne le cache lastModified
         // du planning xlsx et le reparse toujours (geste explicite).
-        await Promise.all([importOpenNcSynthesis(), importZaes(), importContourExportPlanning(true)]);
+        const [missing] = await Promise.all([importBacklogTabs(), importContourExportPlanning(true)]);
         refreshView();
-        setStatus(`Sources rafraîchies — ${Object.keys(state.openNcSynthesis).length} NC SEP, ${Object.keys(state.zaesNc).length} lignes Zaes.`);
+        setStatus(sourcesStatusMessage("Sources rafraîchies", missing));
     } catch (err) {
         console.error(err);
         setStatus(`Erreur de rafraîchissement : ${err.message}`);

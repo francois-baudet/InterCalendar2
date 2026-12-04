@@ -1,68 +1,97 @@
-// Paramètres de l'application (bouton « Paramètres » de la barre d'outils) :
-// noms des fichiers sources, contenu des cartes (backlog et planning), champs
-// personnalisés, filtres d'affichage et regroupement des NC par avion.
+// Paramètres de l'application (bouton « Paramètres » de la barre d'outils).
 //
-// Les réglages sont enregistrés dans le navigateur (localStorage), pas dans le
-// dossier partagé : chaque poste garde ses propres préférences d'affichage.
-// Les valeurs des champs personnalisés, elles, sont des données : elles sont
-// enregistrées dans intervention-state2.json, comme ic et poste_ic.
+// - Sources : onglets du backlog (libellé, fichier JSON, couleur, colonnes du
+//   JSON qui portent le NC, le msn, le statut, les descriptions) et fichiers
+//   généraux (état des interventions, début du nom du planning xlsx).
+// - Cartes : pour chaque onglet, les colonnes du JSON et les champs de
+//   l'intervention ; cases d'affichage, ordre et libellé. Idem pour le planning.
+// - Champs personnalisés, personnes (assignation), regroupement par msn.
+// - Effacement des dossiers mémorisés (handles), avec confirmation.
+//
+// Les réglages sont enregistrés dans le navigateur (localStorage). Les valeurs
+// saisies (champs personnalisés, assignés...) restent dans intervention-state2.json.
 //
 // Fonctions :
 // - getSettings() / saveSettings(next) : lecture (mise en cache) et écriture.
-// - getSourceFile(key) : nom d'un fichier source (réglage, sinon défaut de config.js).
-// - getCustomFields() : champs personnalisés définis dans les paramètres.
-// - getAllCardFields(customFields) : champs disponibles pour une carte.
-// - cardFieldLines(task, context) : lignes "libellé : valeur" d'une carte
-//   (context = "backlog" ou "planning").
-// - passesFilters(task) : applique les filtres d'affichage à une NC.
-// - openSettingsModal() / closeSettingsModal() : modale de paramétrage.
-// - wireSettingsModal() : câble la modale (appelé par main.js).
+// - getSourceFile(key) : fichier général (réglage, sinon défaut de config.js).
+// - getTabs() / getTab(id) : onglets du backlog.
+// - tabKeys(tab) : colonnes connues du JSON d'un onglet.
+// - backlogRows(tabId) / planningRows() : lignes de configuration des cartes.
+// - cardLines(task, rows) : lignes "libellé : valeur" d'une carte.
+// - getCustomFields() : champs personnalisés.
+// - invalidateRowsCache() : à appeler après un changement de colonnes JSON.
+// - openSettingsModal() / wireSettingsModal() : modale de paramétrage.
 
 const SETTINGS_KEY = "dashboard:settings";
 
-// Noms de fichiers par défaut (config.js). Un réglage vide garde ces valeurs.
-const SOURCE_FILE_DEFAULTS = {
-    openNcJson: OPEN_NC_JSON,
-    zaesJson: ZAES_JSON,
-    planningXlsxPrefix: DIRECTORIES.contourExportPlanning.xlsxPrefix,
+const TONES = ["blue", "yellow", "green", "rose", "gray"];
+const TONE_LABELS = { blue: "Bleu", yellow: "Jaune", green: "Vert", rose: "Rose", gray: "Gris" };
+
+// Valeurs de NC à ignorer lors de l'import (lignes vides ou marqueurs).
+const IGNORED_NC_VALUES = ["", "N/A", "***", "NC???"];
+
+const ROLE_FIELDS = [
+    ["nc", "Colonne NC (identifiant)"],
+    ["msn", "Colonne avion (msn)"],
+    ["status", "Colonne statut"],
+    ["description", "Colonne description"],
+    ["equipement", "Colonne équipement"],
+    ["commentaire", "Colonne commentaire"],
+    ["dateReception", "Colonne date de réception"],
+];
+const TEXT_ROLES = ROLE_FIELDS;
+
+const SOURCE_DEFAULTS = {
     interventionStateJson: DIRECTORIES.dashboardData.interventionStateJson,
+    planningXlsxPrefix: DIRECTORIES.contourExportPlanning.xlsxPrefix,
 };
 
-const SOURCE_FIELDS = [
-    { key: "openNcJson", label: "Fichier Open NC (SEP)" },
-    { key: "zaesJson", label: "Fichier Zaes" },
-    { key: "planningXlsxPrefix", label: "Début du nom du planning xlsx" },
-    { key: "interventionStateJson", label: "Fichier d'état des interventions" },
-];
-
-const DEFAULT_SETTINGS = {
-    sources: {},
-    cards: {
-        backlog: ["description", "equipement"],
-        planning: ["description", "equipement", "heure_inter", "assignees"],
+const DEFAULT_TABS = [
+    {
+        id: "sep", label: "SEP", file: "open-nc-synthesis-new.json", color: "blue",
+        roles: {
+            nc: "NC", msn: "Avion", status: "Closed", description: "Description",
+            equipement: "Equipement", commentaire: "Commentaires", dateReception: "Date de reception",
+        },
+        openValues: ["ouvert"],
     },
-    customFields: [], // [{ id, label }]
-    people: [],       // noms des personnes auxquelles une intervention peut être assignée
-    filters: { msnContains: "", equipementContains: "", hideClosed: false },
-    grouping: { enabled: true, minCount: 2 },
-};
-
-// Champs proposés pour les cartes. `value` renvoie le texte affiché.
-const BUILTIN_CARD_FIELDS = [
-    { id: "description", label: "Description", value: t => t.description },
-    { id: "equipement", label: "Équipement", value: t => t.equipement },
-    { id: "commentaire", label: "Commentaire", value: t => t.commentaire },
-    { id: "date_reception", label: "Date de réception", value: t => t.date_reception },
-    { id: "status_nc", label: "Status NC", value: t => t.status_nc },
-    { id: "status_inter", label: "Status intervention", value: t => t.status_inter },
-    { id: "heure_inter", label: "Heure intervention", value: t => t.heure_inter },
-    { id: "ic", label: "Intervention card (ic)", value: t => t.ic },
-    { id: "poste_ic", label: "Poste IC", value: t => t.poste_ic },
-    { id: "plannedDate", label: "Date planifiée", value: t => t.plannedDate },
-    { id: "assignees", label: "Assigné à", value: t => (t.assignees || []).join(", ") },
+    {
+        id: "zaes", label: "Zaes", file: ZAES_JSON, color: "yellow",
+        roles: {
+            nc: "Defect number", msn: "MSN", status: "Status", description: "Descriptif NC",
+            equipement: "Equipmt type", commentaire: "Comment", dateReception: "AIB Date Request",
+        },
+        openValues: ["waiting zaes"],
+    },
 ];
+
+const DEFAULT_GROUPING = { enabled: true, crossTabs: false, otherTabSymbol: true };
+
+const DEFAULT_PLANNING_SHOWN = ["b:description", "b:equipement", "b:heure_inter", "b:assignees"];
+
+// Champs de l'intervention (non liés au JSON). `value` renvoie le texte affiché.
+const BUILTIN_FIELDS = [
+    { key: "b:nc", label: "NC", value: t => t.nc },
+    { key: "b:msn", label: "msn", value: t => t.msn },
+    { key: "b:description", label: "Description", value: t => t.description },
+    { key: "b:equipement", label: "Équipement", value: t => t.equipement },
+    { key: "b:commentaire", label: "Commentaire", value: t => t.commentaire },
+    { key: "b:date_reception", label: "Date de réception", value: t => t.date_reception },
+    { key: "b:status_nc", label: "Status NC", value: t => t.status_nc },
+    { key: "b:status_inter", label: "Status intervention", value: t => t.status_inter },
+    { key: "b:heure_inter", label: "Heure intervention", value: t => t.heure_inter },
+    { key: "b:ic", label: "Intervention card (ic)", value: t => t.ic },
+    { key: "b:poste_ic", label: "Poste IC", value: t => t.poste_ic },
+    { key: "b:plannedDate", label: "Date planifiée", value: t => t.plannedDate },
+    { key: "b:assignees", label: "Assigné à", value: t => (t.assignees || []).join(", ") },
+];
+
+function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+}
 
 let cachedSettings = null;
+let rowsCache = new Map();
 
 function loadSettingsFromStorage() {
     let stored = {};
@@ -73,11 +102,12 @@ function loadSettingsFromStorage() {
     }
     return {
         sources: { ...(stored.sources || {}) },
-        cards: { ...DEFAULT_SETTINGS.cards, ...(stored.cards || {}) },
+        tabs: Array.isArray(stored.tabs) ? stored.tabs : clone(DEFAULT_TABS),
+        backlogCards: stored.backlogCards && typeof stored.backlogCards === "object" ? stored.backlogCards : {},
+        planningCards: Array.isArray(stored.planningCards) ? stored.planningCards : null,
         customFields: Array.isArray(stored.customFields) ? stored.customFields : [],
         people: Array.isArray(stored.people) ? stored.people : [],
-        filters: { ...DEFAULT_SETTINGS.filters, ...(stored.filters || {}) },
-        grouping: { ...DEFAULT_SETTINGS.grouping, ...(stored.grouping || {}) },
+        grouping: { ...DEFAULT_GROUPING, ...(stored.grouping || {}) },
     };
 }
 
@@ -89,73 +119,208 @@ function getSettings() {
 
 function saveSettings(next) {
     cachedSettings = next;
+    rowsCache = new Map();
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
 }
 
+function invalidateRowsCache() {
+    rowsCache = new Map();
+}
+
 function getSourceFile(key) {
-    return getSettings().sources[key] || SOURCE_FILE_DEFAULTS[key];
+    return getSettings().sources[key] || SOURCE_DEFAULTS[key];
+}
+
+function getTabs() {
+    return getSettings().tabs;
+}
+
+function getTab(id) {
+    return getTabs().find(tab => tab.id === id);
 }
 
 function getCustomFields() {
     return getSettings().customFields;
 }
 
-function getAllCardFields(customFields = getCustomFields()) {
-    const custom = customFields.map(f => ({
-        id: f.id,
-        label: f.label,
-        value: t => t[f.id],
-    }));
-    return [...BUILTIN_CARD_FIELDS, ...custom];
+// Colonnes du JSON d'un onglet : celles des rôles (toujours) + celles vues à l'import.
+function tabKeys(tab) {
+    const roleKeys = Object.values(tab.roles || {}).filter(Boolean);
+    const known = (state.jsonKeys && state.jsonKeys[tab.id]) || [];
+    return [...new Set([...roleKeys, ...known])];
 }
 
-// Lignes "libellé : valeur" d'une carte, dans l'ordre du catalogue, pour les
-// champs cochés dans les paramètres (contexte backlog ou planning).
-function cardFieldLines(task, context) {
-    const selected = getSettings().cards[context] || [];
-    return getAllCardFields()
-        .filter(field => selected.includes(field.id))
-        .map(field => ({ label: field.label, text: String(field.value(task) ?? "") }))
+// Colonnes affichées par défaut sur une carte : description et équipement de l'onglet.
+function defaultBacklogKeys(tab) {
+    return [tab.roles.description, tab.roles.equipement].filter(Boolean).map(k => `json:${k}`);
+}
+
+// Lignes de configuration d'une carte : une par colonne JSON, champ de
+// l'intervention et champ personnalisé. `stored` vient des paramètres ; sans
+// configuration enregistrée, on affiche les `defaults`.
+function buildFieldRows({ keys, stored, defaults, customFields }) {
+    const all = [
+        ...keys.map(k => ({ key: `json:${k}`, label: k })),
+        ...BUILTIN_FIELDS.map(f => ({ key: f.key, label: f.label })),
+        ...customFields.map(f => ({ key: `c:${f.id}`, label: f.label })),
+    ];
+    const hasStored = Array.isArray(stored);
+    const storedMap = new Map(hasStored ? stored.map(row => [row.key, row]) : []);
+
+    return all.map((field, i) => {
+        const saved = storedMap.get(field.key);
+        if (saved) {
+            return { key: field.key, label: saved.label || field.label, show: !!saved.show, order: Number(saved.order) || 0 };
+        }
+        const d = defaults.indexOf(field.key);
+        return {
+            key: field.key,
+            label: field.label,
+            show: hasStored ? false : d >= 0,
+            order: d >= 0 ? d + 1 : 100 + i,
+        };
+    });
+}
+
+function backlogRows(tabId) {
+    const cacheKey = `tab:${tabId}`;
+    if (!rowsCache.has(cacheKey)) {
+        const tab = getTab(tabId);
+        const rows = tab
+            ? buildFieldRows({
+                keys: tabKeys(tab),
+                stored: getSettings().backlogCards[tabId],
+                defaults: defaultBacklogKeys(tab),
+                customFields: getCustomFields(),
+            })
+            : [];
+        rowsCache.set(cacheKey, rows);
+    }
+    return rowsCache.get(cacheKey);
+}
+
+function planningRows() {
+    if (!rowsCache.has("planning")) {
+        const keys = [];
+        rowsCache.set("planning", buildFieldRows({
+            keys,
+            stored: getSettings().planningCards,
+            defaults: DEFAULT_PLANNING_SHOWN,
+            customFields: getCustomFields(),
+        }));
+    }
+    return rowsCache.get("planning");
+}
+
+// Valeur d'un champ de carte pour une NC.
+function fieldValue(task, key) {
+    if (key.startsWith("json:")) return task.raw ? task.raw[key.slice(5)] : "";
+    if (key.startsWith("c:")) return task[key.slice(2)] || "";
+    const builtin = BUILTIN_FIELDS.find(f => f.key === key);
+    return builtin ? builtin.value(task) : "";
+}
+
+// Lignes "libellé : valeur" d'une carte : champs cochés, dans l'ordre demandé.
+function cardLines(task, rows) {
+    return rows
+        .filter(row => row.show)
+        .sort((a, b) => a.order - b.order)
+        .map(row => ({ label: row.label, text: String(fieldValue(task, row.key) ?? "") }))
         .filter(line => line.text);
-}
-
-// Filtres d'affichage (backlog et calendrier) : msn et équipement contenant un
-// texte, et masquage des NC clôturées.
-function passesFilters(task) {
-    const f = getSettings().filters;
-    if (f.hideClosed && task.status_nc && task.status_nc.toLowerCase() !== "ouvert") return false;
-
-    const msnNeedle = f.msnContains.trim().toLowerCase();
-    if (msnNeedle && !String(task.msn || "").toLowerCase().includes(msnNeedle)) return false;
-
-    const equipementNeedle = f.equipementContains.trim().toLowerCase();
-    if (equipementNeedle && !String(task.equipement || "").toLowerCase().includes(equipementNeedle)) return false;
-
-    return true;
 }
 
 // ---------------------------------------------------------------------------
 // Modale de paramétrage
 // ---------------------------------------------------------------------------
 
-function renderSettingsForm(draft) {
-    const body = document.getElementById("settings-body");
-    const fields = getAllCardFields(draft.customFields);
-
-    const sources = SOURCE_FIELDS.map(({ key, label }) => `
+function renderTabBlock(tab, draft) {
+    const id = tab.id;
+    const roleInputs = TEXT_ROLES.map(([role, label]) => `
         <label class="settings-row">
             <span>${escapeHtml(label)}</span>
-            <input type="text" name="src-${key}" value="${escapeHtml(draft.sources[key] || SOURCE_FILE_DEFAULTS[key])}">
+            <input type="text" list="keys-${id}" name="tab-role-${id}-${role}" value="${escapeHtml((tab.roles || {})[role] || "")}">
         </label>`).join("");
 
-    const cardRows = fields.map(field => `
-        <tr>
-            <td>${escapeHtml(field.label)}</td>
-            <td><input type="checkbox" name="card-backlog" value="${escapeHtml(field.id)}"
-                ${draft.cards.backlog.includes(field.id) ? "checked" : ""}></td>
-            <td><input type="checkbox" name="card-planning" value="${escapeHtml(field.id)}"
-                ${draft.cards.planning.includes(field.id) ? "checked" : ""}></td>
+    const colors = TONES.map(c => `<option value="${c}" ${c === tab.color ? "selected" : ""}>${TONE_LABELS[c]}</option>`).join("");
+
+    return `
+        <div class="tab-block" data-tab="${escapeHtml(id)}">
+            <div class="tab-block-head">
+                <input type="text" name="tab-label-${id}" value="${escapeHtml(tab.label)}" aria-label="Nom de l'onglet">
+                <input type="text" name="tab-file-${id}" value="${escapeHtml(tab.file)}" class="tab-file" aria-label="Fichier JSON">
+                <select name="tab-color-${id}" aria-label="Couleur">${colors}</select>
+                <button type="button" data-action="remove-tab" data-id="${escapeHtml(id)}">Supprimer l'onglet</button>
+            </div>
+            <div class="settings-grid">
+                ${roleInputs}
+                <label class="settings-row">
+                    <span>Valeurs de statut considérées ouvertes</span>
+                    <input type="text" name="tab-open-${id}" value="${escapeHtml((tab.openValues || []).join(", "))}" placeholder="ex. ouvert">
+                </label>
+            </div>
+            <datalist id="keys-${id}">${tabKeys(tab).map(k => `<option value="${escapeHtml(k)}">`).join("")}</datalist>
+        </div>`;
+}
+
+function keyHint(key) {
+    if (key.startsWith("json:")) return "colonne du JSON";
+    if (key.startsWith("c:")) return "champ personnalisé";
+    return "champ de l'intervention";
+}
+
+function renderRowsTable(scope, title, rows) {
+    const trs = rows.map(row => `
+        <tr data-scope="${escapeHtml(scope)}" data-key="${escapeHtml(row.key)}">
+            <td><input type="checkbox" class="r-show" ${row.show ? "checked" : ""}></td>
+            <td><input type="number" class="r-order" min="0" value="${row.order}"></td>
+            <td><input type="text" class="r-label" value="${escapeHtml(row.label)}"></td>
+            <td class="settings-hint">${escapeHtml(keyHint(row.key))}</td>
         </tr>`).join("");
+
+    return `
+        <h4>${escapeHtml(title)}</h4>
+        <table class="settings-table rows-table">
+            <thead><tr><th>Afficher</th><th>Ordre</th><th>Libellé</th><th>Champ</th></tr></thead>
+            <tbody>${trs}</tbody>
+        </table>`;
+}
+
+function renderSettingsForm(draft) {
+    const body = document.getElementById("settings-body");
+
+    const sources = [
+        ["interventionStateJson", "Fichier d'état des interventions"],
+        ["planningXlsxPrefix", "Début du nom du planning xlsx"],
+    ].map(([key, label]) => `
+        <label class="settings-row">
+            <span>${escapeHtml(label)}</span>
+            <input type="text" name="src-${key}" value="${escapeHtml(draft.sources[key] || SOURCE_DEFAULTS[key])}">
+        </label>`).join("");
+
+    const tabBlocks = draft.tabs.map(tab => renderTabBlock(tab, draft)).join("")
+        || "<p class=\"settings-hint\">Aucun onglet. Ajoutez-en un ci-dessous.</p>";
+
+    const backlogTables = draft.tabs.map(tab => renderRowsTable(
+        tab.id,
+        `Cartes de l'onglet « ${tab.label} »`,
+        buildFieldRows({
+            keys: tabKeys(tab),
+            stored: draft.backlogCards[tab.id],
+            defaults: defaultBacklogKeys(tab),
+            customFields: draft.customFields,
+        })
+    )).join("");
+
+    const planningTable = renderRowsTable(
+        "planning",
+        "Cartes du planning (tous onglets)",
+        buildFieldRows({
+            keys: [],
+            stored: draft.planningCards,
+            defaults: DEFAULT_PLANNING_SHOWN,
+            customFields: draft.customFields,
+        })
+    );
 
     const customRows = draft.customFields.map(field => `
         <div class="settings-custom-row">
@@ -171,18 +336,28 @@ function renderSettingsForm(draft) {
 
     body.innerHTML = `
         <h3>Sources de données</h3>
-        <p class="settings-hint">Noms des fichiers lus dans le dossier « Données du dashboard ». Un champ vide reprend le nom par défaut. Changer un nom recharge les sources.</p>
+        <p class="settings-hint">Fichiers lus dans le dossier « Données du dashboard ». Un champ vide reprend le nom par défaut. Toute modification d'un onglet ou d'un fichier recharge les sources.</p>
         ${sources}
 
-        <h3>Contenu des cartes</h3>
-        <p class="settings-hint">Champs affichés sous l'en-tête (NC — msn — poste) de chaque carte.</p>
-        <table class="settings-table">
-            <thead><tr><th>Champ</th><th>Backlog</th><th>Planning</th></tr></thead>
-            <tbody>${cardRows}</tbody>
-        </table>
+        <h3>Onglets du backlog</h3>
+        <p class="settings-hint">Chaque onglet lit un fichier JSON. Indiquez la colonne qui porte le NC, le msn et le statut, puis les valeurs de statut considérées ouvertes (séparées par des virgules).</p>
+        ${tabBlocks}
+        <div class="settings-custom-row">
+            <input type="text" id="new-tab-label" placeholder="Nom du nouvel onglet">
+            <input type="text" id="new-tab-file" placeholder="Fichier JSON (ex. mon-export.json)">
+            <button type="button" data-action="add-tab">Ajouter l'onglet</button>
+        </div>
+
+        <h3>Cartes du backlog</h3>
+        <p class="settings-hint">Pour chaque onglet : colonnes du JSON et champs de l'intervention. Les colonnes du JSON apparaissent après le premier chargement du fichier.</p>
+        ${backlogTables || "<p class=\"settings-hint\">Aucun onglet.</p>"}
+
+        <h3>Cartes du planning</h3>
+        <p class="settings-hint">Même configuration pour les cartes placées dans le calendrier.</p>
+        ${planningTable}
 
         <h3>Champs personnalisés</h3>
-        <p class="settings-hint">Champs libres, renseignables dans la fiche d'une intervention, puis affichables sur les cartes.</p>
+        <p class="settings-hint">Champs libres, renseignables dans la fiche d'une intervention, puis affichables sur les cartes (cases ci-dessus).</p>
         ${customRows}
         <div class="settings-custom-row">
             <input type="text" id="new-field-label" placeholder="Nom du nouveau champ">
@@ -197,41 +372,62 @@ function renderSettingsForm(draft) {
             <button type="button" data-action="add-person">Ajouter</button>
         </div>
 
-        <h3>Filtres d'affichage</h3>
-        <label class="settings-row">
-            <span>msn contient</span>
-            <input type="text" name="filter-msn" value="${escapeHtml(draft.filters.msnContains)}">
-        </label>
-        <label class="settings-row">
-            <span>Équipement contient</span>
-            <input type="text" name="filter-equipement" value="${escapeHtml(draft.filters.equipementContains)}">
-        </label>
-        <label class="settings-row settings-row--check">
-            <input type="checkbox" name="filter-hideClosed" ${draft.filters.hideClosed ? "checked" : ""}>
-            <span>Masquer les NC clôturées</span>
-        </label>
-
-        <h3>Regroupement par avion</h3>
+        <h3>Regroupement par msn</h3>
         <label class="settings-row settings-row--check">
             <input type="checkbox" name="group-enabled" ${draft.grouping.enabled ? "checked" : ""}>
-            <span>Regrouper les NC d'un même msn</span>
+            <span>Regrouper les NC d'un même msn (dès 2 NC)</span>
         </label>
-        <label class="settings-row">
-            <span>Nombre minimum de NC pour un groupe</span>
-            <input type="number" name="group-minCount" min="2" max="20" value="${Number(draft.grouping.minCount) || 2}">
+        <label class="settings-row settings-row--check">
+            <input type="checkbox" name="group-crossTabs" ${draft.grouping.crossTabs ? "checked" : ""}>
+            <span>Dans le calendrier, regrouper aussi les NC venant d'onglets différents</span>
         </label>
+        <label class="settings-row settings-row--check">
+            <input type="checkbox" name="group-symbol" ${draft.grouping.otherTabSymbol ? "checked" : ""}>
+            <span>Sur le backlog, afficher un symbole si une NC ouverte d'un autre onglet concerne le même msn</span>
+        </label>
+
+        <h3>Maintenance</h3>
+        <p class="settings-hint">Efface les dossiers mémorisés dans ce navigateur. Il faudra les reconnecter avec « Connecter les dossiers réseau ».</p>
+        <button type="button" data-action="forget-folders">Oublier les dossiers</button>
     `;
 }
 
 // Lit le formulaire et renvoie les paramètres correspondants (sans les enregistrer).
 function readSettingsForm(form) {
+    const val = name => {
+        const input = form.querySelector(`[name="${name}"]`);
+        return input ? input.value.trim() : "";
+    };
+
     const sources = {};
-    SOURCE_FIELDS.forEach(({ key }) => {
-        const value = form.querySelector(`[name="src-${key}"]`).value.trim();
-        if (value && value !== SOURCE_FILE_DEFAULTS[key]) sources[key] = value;
+    Object.keys(SOURCE_DEFAULTS).forEach(key => {
+        const value = val(`src-${key}`);
+        if (value && value !== SOURCE_DEFAULTS[key]) sources[key] = value;
     });
 
-    const checked = name => [...form.querySelectorAll(`[name="${name}"]:checked`)].map(input => input.value);
+    const tabs = [...form.querySelectorAll(".tab-block[data-tab]")].map(block => {
+        const id = block.dataset.tab;
+        const roles = {};
+        TEXT_ROLES.forEach(([role]) => { roles[role] = val(`tab-role-${id}-${role}`); });
+        return {
+            id,
+            label: val(`tab-label-${id}`) || id,
+            file: val(`tab-file-${id}`),
+            color: val(`tab-color-${id}`) || "gray",
+            roles,
+            openValues: val(`tab-open-${id}`).split(",").map(s => s.trim()).filter(Boolean),
+        };
+    });
+
+    const rowsOf = scope => [...form.querySelectorAll(`tr[data-scope="${scope}"]`)].map(tr => ({
+        key: tr.dataset.key,
+        label: tr.querySelector(".r-label").value.trim(),
+        show: tr.querySelector(".r-show").checked,
+        order: Number(tr.querySelector(".r-order").value) || 0,
+    }));
+
+    const backlogCards = {};
+    tabs.forEach(tab => { backlogCards[tab.id] = rowsOf(tab.id); });
 
     const customFields = [...form.querySelectorAll("[data-custom-id]")]
         .map(input => ({ id: input.dataset.customId, label: input.value.trim() }))
@@ -241,19 +437,22 @@ function readSettingsForm(form) {
         [...form.querySelectorAll("[data-person]")].map(input => input.value.trim()).filter(Boolean)
     )];
 
+    const checked = name => {
+        const input = form.querySelector(`[name="${name}"]`);
+        return input ? input.checked : false;
+    };
+
     return {
         sources,
-        cards: { backlog: checked("card-backlog"), planning: checked("card-planning") },
+        tabs,
+        backlogCards,
+        planningCards: rowsOf("planning"),
         customFields,
         people,
-        filters: {
-            msnContains: form.querySelector('[name="filter-msn"]').value.trim(),
-            equipementContains: form.querySelector('[name="filter-equipement"]').value.trim(),
-            hideClosed: form.querySelector('[name="filter-hideClosed"]').checked,
-        },
         grouping: {
-            enabled: form.querySelector('[name="group-enabled"]').checked,
-            minCount: Math.max(2, Number(form.querySelector('[name="group-minCount"]').value) || 2),
+            enabled: checked("group-enabled"),
+            crossTabs: checked("group-crossTabs"),
+            otherTabSymbol: checked("group-symbol"),
         },
     };
 }
@@ -265,6 +464,22 @@ function openSettingsModal() {
 
 function closeSettingsModal() {
     document.getElementById("settings-modal").hidden = true;
+}
+
+// Efface les dossiers mémorisés (handles IndexedDB), après confirmation.
+async function forgetFoldersWithConfirm() {
+    if (!confirm("Oublier les dossiers connectés ? Il faudra les sélectionner à nouveau.")) return;
+    try {
+        await idbClearAll();
+        state.directoryHandles = { contourExportPlanning: null, dashboardData: null };
+        state.refreshButton.disabled = true;
+        renderFolderHints();
+        closeSettingsModal();
+        setStatus("Dossiers oubliés. Cliquez sur « Connecter les dossiers réseau ».");
+    } catch (err) {
+        console.error(err);
+        setStatus(`Erreur : ${err.message}`);
+    }
 }
 
 function wireSettingsModal() {
@@ -282,40 +497,67 @@ function wireSettingsModal() {
         if (event.key === "Escape" && !modal.hidden) closeSettingsModal();
     });
 
-    // Ajout / suppression de champs personnalisés : on relit le formulaire
-    // (sans rien enregistrer), on modifie la liste, puis on redessine.
+    // Actions de la modale : on relit le formulaire (sans rien enregistrer),
+    // on modifie le brouillon, puis on le redessine.
     body.addEventListener("click", event => {
-        const action = event.target.dataset.action;
-        if (!action) return;
+        const button = event.target.closest("[data-action]");
+        if (!button) return;
+        const action = button.dataset.action;
+
+        if (action === "forget-folders") {
+            forgetFoldersWithConfirm();
+            return;
+        }
 
         const draft = readSettingsForm(form);
-        if (action === "add-field") {
+        if (action === "add-tab") {
+            const label = document.getElementById("new-tab-label").value.trim();
+            const file = document.getElementById("new-tab-file").value.trim();
+            if (!label) return;
+            const used = draft.tabs.map(tab => tab.color);
+            const color = TONES.find(tone => !used.includes(tone)) || "gray";
+            draft.tabs.push({ id: `tab_${Date.now()}`, label, file, color, roles: {}, openValues: [] });
+        } else if (action === "remove-tab") {
+            const id = button.dataset.id;
+            draft.tabs = draft.tabs.filter(tab => tab.id !== id);
+            delete draft.backlogCards[id];
+        } else if (action === "add-field") {
             const label = document.getElementById("new-field-label").value.trim();
             if (!label) return;
             draft.customFields.push({ id: `custom_${Date.now()}`, label });
         } else if (action === "remove-field") {
-            const id = event.target.dataset.id;
+            const id = button.dataset.id;
             draft.customFields = draft.customFields.filter(field => field.id !== id);
         } else if (action === "add-person") {
             const name = document.getElementById("new-person-name").value.trim();
             if (!name) return;
             draft.people.push(name);
         } else if (action === "remove-person") {
-            draft.people.splice(Number(event.target.dataset.index), 1);
+            draft.people.splice(Number(button.dataset.index), 1);
         }
         renderSettingsForm(draft);
     });
 
     document.getElementById("settings-reset").addEventListener("click", () => {
-        renderSettingsForm(DEFAULT_SETTINGS);
+        renderSettingsForm({
+            sources: {},
+            tabs: clone(DEFAULT_TABS),
+            backlogCards: {},
+            planningCards: null,
+            customFields: [],
+            people: getSettings().people,
+            grouping: { ...DEFAULT_GROUPING },
+        });
     });
 
     form.addEventListener("submit", event => {
         event.preventDefault();
-        const before = SOURCE_FIELDS.map(({ key }) => getSourceFile(key));
-        saveSettings(readSettingsForm(form));
-        const sourcesChanged = SOURCE_FIELDS.some(({ key }, i) => getSourceFile(key) !== before[i]);
+        const prev = getSettings();
+        const next = readSettingsForm(form);
+        saveSettings(next);
+        // Onglets ou fichiers modifiés : il faut relire les sources.
+        const needsReload = JSON.stringify([prev.tabs, prev.sources]) !== JSON.stringify([next.tabs, next.sources]);
         closeSettingsModal();
-        document.dispatchEvent(new CustomEvent("settings-changed", { detail: { sourcesChanged } }));
+        document.dispatchEvent(new CustomEvent("settings-changed", { detail: { sourcesChanged: needsReload } }));
     });
 }

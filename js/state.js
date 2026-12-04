@@ -16,8 +16,8 @@ const state = {
         dashboardData: null,
     },
 
-    openNcSynthesis: {},        // { [nc]: { nc, msn, status_nc, date_reception, equipement, description, commentaire } }
-    zaesNc: {},                 // { [defect number]: même forme que openNcSynthesis, lue depuis Zaes.json (voir importZaes dans sources.js) }
+    sourceRecords: {},          // { [tabId]: { [nc]: { nc, msn, status_nc, date_reception, equipement, description, commentaire, raw } } } (voir importBacklogTabs dans sources.js)
+    jsonKeys: {},               // { [tabId]: [colonnes du JSON] }, relevées à l'import
     contourExportPlanning: {},  // { [msn]: [ { msn_planning, poste_planning, poste_start, poste_end }, ... ] }
     interventionState: {},      // { [nc]: { ic, poste_ic, heure_inter, status_inter, plannedDate, lastModified } }
 
@@ -30,7 +30,7 @@ const state = {
     currentWeekStart: null, // Date (lundi 00:00) de la semaine affichée en vue semaine, initialisée à la volée
 
     backlogView: "toPlan",  // "toPlan" | "overdue"
-    backlogSource: "openNc", // "openNc" (fichier Open NC actuel) | "zaes" (Zaes.json)
+    backlogSource: "sep",   // id de l'onglet du backlog affiché (voir settings.js, getTabs)
     selectedTaskNc: null,   // nc de la carte sélectionnée (onglet "à planifier"), pour la mise en évidence calendrier
 
     draggedPayload: null, // { type: "nc", nc } ou { type: "msn", msn, ncs: [...] }

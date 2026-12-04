@@ -15,7 +15,6 @@
         <button id="connect-folder" type="button">Connecter les dossiers réseau</button>
         <button id="refresh-sources" type="button" disabled>Rafraîchir</button>
         <button id="open-settings" type="button">Paramètres</button>
-        <button id="forget-folders" type="button">Oublier les dossiers</button>
         <span id="status-label" class="status-label">Non connecté.</span>
     </section>
     <section class="toolbar-hints" id="folder-hints">
@@ -27,10 +26,8 @@
         <section class="panel panel--backlog">
             <h2>Interventions</h2>
 
-            <div class="tabs">
-                <button type="button" class="tab source-tab active" data-source="openNc">SEP</button>
-                <button type="button" class="tab source-tab" data-source="zaes">Zaes</button>
-            </div>
+            <!-- Onglets sources : générés à partir des paramètres (voir backlog.js) -->
+            <div id="source-tabs" class="tabs"></div>
 
             <div class="tabs">
                 <button type="button" class="tab backlog-tab active" data-view="toPlan">À planifier</button>

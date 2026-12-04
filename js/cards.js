@@ -5,18 +5,15 @@
 // - createStatusInterSelect(task) : menu déroulant du status d'intervention ;
 //   émet l'événement "task-status-change".
 // - createTaskCard(task, options) : carte d'une NC (draggable, clic = sélection,
-//   double-clic = modale de détail).
+//   double-clic = modale de détail). Couleur = onglet de la NC ; corps = champs
+//   configurés (settings.js) ; symbole si une autre onglet concerne le même msn.
 // - createMsnGroupCard(msn, groupTasks, options) : carte groupe contenant les NC
 //   d'un même msn, déplaçables ensemble.
 // - renderGroupedTaskCards(container, tasks, options) : regroupe les tâches par
-//   msn et ajoute carte simple ou carte groupe au conteneur.
+//   msn (réglages « regroupement ») et ajoute carte simple ou carte groupe.
 
 
 const STATUS_INTER_OPTIONS = ["à planifier","planifié", "attente ZAST", "attente AIRBUS"];
-
-// Couleur de carte selon la source de la NC (voir sources.js) : SEP (fichier
-// Open NC) en bleu, Zaes en jaune.
-const SOURCE_CARD_CLASS = { openNc: "task-card--sep", zaes: "task-card--zaes" };
 
 // Menu déroulant status_inter. Le changement est propagé via un événement DOM
 // ("task-status-change", à écouter une seule fois par main.js) plutôt qu'un
@@ -63,7 +60,7 @@ function createTaskCard(task, options = {}) {
 
     const card = document.createElement("div");
     card.className = "task-card" +
-        (SOURCE_CARD_CLASS[task.source] ? " " + SOURCE_CARD_CLASS[task.source] : "") +
+        (task.tone ? " " + task.tone : "") +
         (options.nested ? " task-card--nested" : "") +
         (isClosed ? " task-card--closed" : "") +
         (isSelected ? " task-card--selected" : "");
@@ -92,6 +89,20 @@ function createTaskCard(task, options = {}) {
         headerRow.appendChild(icBadge);
     }
 
+    // Symbole (backlog) : une NC ouverte d'un autre onglet concerne le même msn.
+    if (!options.hideStatusSelect) {
+        const impacts = otherTabImpact(task);
+        if (impacts.length > 0) {
+            const symbol = document.createElement("span");
+            symbol.className = "task-card-impact";
+            symbol.textContent = "⚠";
+            symbol.title = impacts
+                .map(other => `${other.nc} (${getTab(other.source) ? getTab(other.source).label : other.source})`)
+                .join("\n");
+            headerRow.appendChild(symbol);
+        }
+    }
+
     // Sur le calendrier, le status se modifie désormais uniquement depuis la
     // modale de détail (voir modal.js) : la carte y reste affichée sans
     // sélecteur.
@@ -99,10 +110,11 @@ function createTaskCard(task, options = {}) {
         headerRow.appendChild(createStatusInterSelect(task));
     }
 
-    // Corps de la carte : champs cochés dans les paramètres (voir settings.js).
-    const context = options.hideStatusSelect ? "planning" : "backlog";
-    const lines = cardFieldLines(task, context);
-	
+    // Corps de la carte : champs cochés dans les paramètres (voir settings.js),
+    // pour l'onglet de la NC (backlog) ou pour le planning.
+    const rows = options.hideStatusSelect ? planningRows() : backlogRows(task.source);
+    const lines = cardLines(task, rows);
+
     card.appendChild(headerRow);
     lines.forEach(line => {
         const row = document.createElement("div");
@@ -142,10 +154,9 @@ function createTaskCard(task, options = {}) {
     return card;
 }
 
-// Carte "groupe" : toutes les NC ouvertes d'un même msn, déplaçables
-// ensemble (drag sur l'en-tête du groupe) ou individuellement (drag sur
-// une sous-carte). `options` est transmis à chaque sous-carte (ex.
-// hideStatusSelect sur le calendrier).
+// Carte "groupe" : toutes les NC d'un même msn, déplaçables ensemble (drag sur
+// l'en-tête du groupe) ou individuellement (drag sur une sous-carte). `options`
+// est transmis à chaque sous-carte (ex. hideStatusSelect sur le calendrier).
 function createMsnGroupCard(msn, groupTasks, options = {}) {
     const group = document.createElement("div");
     group.className = "task-card task-card--group";
@@ -172,24 +183,33 @@ function createMsnGroupCard(msn, groupTasks, options = {}) {
     return group;
 }
 
-// Regroupe des tâches par msn et les ajoute à `container` : un msn avec une
-// seule tâche reste une carte simple, plusieurs deviennent une carte groupe.
-// Partagé par le kanban (backlog.js) et le calendrier (calendar.js).
+// Regroupe les tâches par msn et les ajoute à `container`. Réglages (settings.js) :
+// - enabled : regroupement activé ou non ; sinon chaque NC est une carte simple ;
+// - crossTabs : dans le calendrier, possibilité de regrouper des NC d'onglets
+//   différents (sinon le regroupement reste dans un même onglet).
+// Une NC sans msn n'est jamais regroupée.
 function renderGroupedTaskCards(container, tasks, options = {}) {
     const { grouping } = getSettings();
     const groups = new Map();
+
     tasks.forEach(task => {
-        const key = task.msn || "";
+        const msnKey = msnJoinKey(task.msn);
+        if (!msnKey || !grouping.enabled) {
+            groups.set(`nc:${task.source}:${task.nc}`, [task]);
+            return;
+        }
+        // Le backlog n'affiche qu'un onglet à la fois : la clé par onglet ne
+        // change rien là-bas, elle ne joue que dans le calendrier.
+        const key = grouping.crossTabs ? `msn:${msnKey}` : `msn:${task.source}:${msnKey}`;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(task);
     });
 
-    groups.forEach((groupTasks, msn) => {
-        const grouped = grouping.enabled && groupTasks.length > 1 && groupTasks.length >= grouping.minCount;
-        if (!grouped) {
+    groups.forEach(groupTasks => {
+        if (groupTasks.length === 1) {
             container.appendChild(createTaskCard(groupTasks[0], options));
         } else {
-            container.appendChild(createMsnGroupCard(msn, groupTasks, options));
+            container.appendChild(createMsnGroupCard(groupTasks[0].msn, groupTasks, options));
         }
     });
 }

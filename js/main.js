@@ -147,18 +147,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         });
     });
 
-    // Onglets source de la colonne gauche : fichier Open NC actuel ou Zaes.json
-    // (voir backlog.js et sources.js).
-    document.querySelectorAll(".source-tab").forEach(tab => {
-        tab.addEventListener("click", () => {
-            state.backlogSource = tab.dataset.source;
-            document.querySelectorAll(".source-tab").forEach(t => {
-                t.classList.toggle("active", t === tab);
-            });
-            renderBacklog();
-        });
-    });
-
     // Onglets de la colonne gauche (à planifier / passées mais toujours
     // ouvertes, voir backlog.js).
     document.querySelectorAll(".backlog-tab").forEach(tab => {
@@ -187,21 +175,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     state.refreshButton.addEventListener("click", () => refreshAllSources());
 
-    // Efface les dossiers mémorisés (IndexedDB) en cas de problème d'accès :
-    // il faut alors les reconnecter avec « Connecter les dossiers réseau ».
-    document.getElementById("forget-folders").addEventListener("click", async () => {
-        if (!confirm("Oublier les dossiers connectés ? Il faudra les sélectionner à nouveau.")) return;
-        try {
-            await idbClearAll();
-            state.directoryHandles = { contourExportPlanning: null, dashboardData: null };
-            state.refreshButton.disabled = true;
-            renderFolderHints();
-            setStatus("Dossiers oubliés. Cliquez sur « Connecter les dossiers réseau ».");
-        } catch (err) {
-            console.error(err);
-            setStatus(`Erreur : ${err.message}`);
-        }
-    });
 
     renderBacklog();
     renderCalendarView(onDrop);

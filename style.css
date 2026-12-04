@@ -246,16 +246,6 @@ body {
     margin-top: 1.2rem;
 }
 
-/* Couleur par source : SEP en bleu, Zaes en jaune (voir cards.js) */
-.task-card--sep {
-    background: #dbeafe;
-    border-color: #60a5fa;
-}
-
-.task-card--zaes {
-    background: #fef3c7;
-    border-color: #f59e0b;
-}
 
 .task-card-header-row {
     display: flex;
@@ -507,24 +497,83 @@ body {
     font-weight: 600;
 }
 
-.panel--backlog .source-tab[data-source="openNc"] {
-    background: #dbeafe;
-    border-color: #93c5fd;
+/* Couleurs des onglets sources et des cartes, selon la couleur de l'onglet
+   (paramètres → Sources du backlog). Palette : blue, yellow, green, rose, gray. */
+.panel--backlog .source-tab.tone-blue { background: #dbeafe; border-color: #93c5fd; }
+.panel--backlog .source-tab.tone-blue.active { background: #bfdbfe; box-shadow: inset 0 3px 0 #2563eb; }
+.panel--backlog .source-tab.tone-yellow { background: #fef3c7; border-color: #fcd34d; }
+.panel--backlog .source-tab.tone-yellow.active { background: #fde68a; box-shadow: inset 0 3px 0 #d97706; }
+.panel--backlog .source-tab.tone-green { background: #dcfce7; border-color: #86efac; }
+.panel--backlog .source-tab.tone-green.active { background: #bbf7d0; box-shadow: inset 0 3px 0 #16a34a; }
+.panel--backlog .source-tab.tone-rose { background: #ffe4e6; border-color: #fda4af; }
+.panel--backlog .source-tab.tone-rose.active { background: #fecdd3; box-shadow: inset 0 3px 0 #e11d48; }
+.panel--backlog .source-tab.tone-gray { background: #f3f4f6; border-color: #d1d5db; }
+.panel--backlog .source-tab.tone-gray.active { background: #e5e7eb; box-shadow: inset 0 3px 0 #6b7280; }
+
+.task-card.tone-blue { background: #dbeafe; border-color: #60a5fa; }
+.task-card.tone-yellow { background: #fef3c7; border-color: #f59e0b; }
+.task-card.tone-green { background: #dcfce7; border-color: #4ade80; }
+.task-card.tone-rose { background: #ffe4e6; border-color: #fb7185; }
+.task-card.tone-gray { background: #f3f4f6; border-color: #9ca3af; }
+
+/* Symbole : NC ouverte d'un autre onglet sur le même msn */
+.task-card-impact {
+    margin-left: 0.3rem;
+    color: #b45309;
+    cursor: help;
 }
 
-.panel--backlog .source-tab[data-source="zaes"] {
-    background: #fef3c7;
-    border-color: #fcd34d;
+/* Onglets du backlog et lignes de configuration (paramètres) */
+.tab-block {
+    border: 1px solid #e5e7eb;
+    border-radius: 0.5rem;
+    padding: 0.6rem;
+    margin-bottom: 0.6rem;
 }
 
-.panel--backlog .source-tab.active[data-source="openNc"] {
-    background: #bfdbfe;
-    box-shadow: inset 0 3px 0 #2563eb;
+.tab-block-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
 }
 
-.panel--backlog .source-tab.active[data-source="zaes"] {
-    background: #fde68a;
-    box-shadow: inset 0 3px 0 #d97706;
+.tab-block-head input[type="text"] {
+    flex: 1 1 9rem;
+    padding: 0.3rem 0.45rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.375rem;
+    font-size: 0.85rem;
+}
+
+.tab-block-head .tab-file {
+    flex: 2 1 14rem;
+}
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 1rem;
+}
+
+.modal--wide h4 {
+    margin: 0.9rem 0 0.3rem 0;
+    font-size: 0.85rem;
+}
+
+.rows-table input[type="number"] {
+    width: 4.5rem;
+    padding: 0.2rem 0.3rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.375rem;
+}
+
+.rows-table .r-label {
+    width: 100%;
+    padding: 0.2rem 0.4rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.375rem;
+    font-size: 0.85rem;
 }
 
 /* Poignée entre la colonne backlog et le calendrier (voir layout-resize.js) */
