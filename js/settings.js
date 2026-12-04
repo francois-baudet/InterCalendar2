@@ -191,7 +191,17 @@ function fieldStyle(source) {
         legend: source.legend !== false,
         bold: !!source.bold,
         align: FIELD_ALIGNS.includes(source.align) ? source.align : "left",
+        editable: !!source.editable,
     };
+}
+
+// Champs modifiables sur la carte : valeurs saisies dans l'application (champs
+// personnalisés et ic, poste IC, heure d'intervention), enregistrées dans
+// intervention-state2.json. Les colonnes du fichier source restent en lecture seule.
+const EDITABLE_BUILTIN_KEYS = ["b:ic", "b:poste_ic", "b:heure_inter"];
+
+function isEditableKey(key) {
+    return key.startsWith("c:") || EDITABLE_BUILTIN_KEYS.includes(key);
 }
 
 // Lignes de configuration d'une carte : une par colonne JSON, champ de
@@ -285,19 +295,24 @@ function cardLines(task, rows) {
     const lines = [];
     let current = null;
     shown.forEach(row => {
-        const text = String(fieldValue(task, row.key) ?? "");
-        if (!text) return;
+        const value = String(fieldValue(task, row.key) ?? "");
+        const editable = !!row.editable && isEditableKey(row.key);
+        // Un champ vide n'apparaît pas, sauf s'il est modifiable (à renseigner).
+        if (!value && !editable) return;
         const lineNo = row.line || 999;
         if (!current || current.no !== lineNo) {
             current = { no: lineNo, items: [] };
             lines.push(current);
         }
         current.items.push({
+            key: row.key,
             label: row.label,
-            text,
+            text: value,
+            value,
             legend: row.legend !== false,
             bold: !!row.bold,
             align: FIELD_ALIGNS.includes(row.align) ? row.align : "left",
+            editable,
         });
     });
     return lines.map(line => line.items);
@@ -350,7 +365,8 @@ function renderDndScope(scope, title, rows) {
     const chip = row => {
         const style = fieldStyle(row);
         return `<div class="dnd-chip" draggable="true" data-key="${escapeHtml(row.key)}" data-label="${escapeHtml(row.label)}"`
-            + ` data-legend="${style.legend ? 1 : 0}" data-bold="${style.bold ? 1 : 0}" data-align="${style.align}">${escapeHtml(row.label)}</div>`;
+            + ` data-legend="${style.legend ? 1 : 0}" data-bold="${style.bold ? 1 : 0}" data-align="${style.align}"`
+            + ` data-editable="${style.editable ? 1 : 0}">${escapeHtml(row.label)}</div>`;
     };
 
     const shown = rows.filter(row => row.show);
@@ -375,26 +391,47 @@ function renderDndScope(scope, title, rows) {
                         <div class="dnd-zone dnd-newline" data-zone="newline">Glisser ici pour une nouvelle ligne</div>
                     </div>
                     <p class="settings-hint">Les champs d'une même ligne s'affichent côte à côte, de gauche à droite. Reposer un champ à gauche le masque.</p>
+                <div class="dnd-options" hidden>
+                    <strong class="dnd-options-title"></strong>
+                    <label class="settings-row settings-row--check"><input type="checkbox" class="o-legend"> <span>Afficher la légende</span></label>
+                    <label class="settings-row settings-row--check"><input type="checkbox" class="o-bold"> <span>En gras</span></label>
+                    <label class="settings-row">
+                        <span>Alignement dans la ligne</span>
+                        <select class="o-align">
+                            <option value="left">À gauche</option>
+                            <option value="center">Au centre</option>
+                            <option value="right">À droite</option>
+                        </select>
+                    </label>
+                    <label class="settings-row settings-row--check"><input type="checkbox" class="o-editable"> <span>Modifiable sur la carte</span></label>
+                    <p class="settings-hint o-editable-hint"></p>
                 </div>
-            </div>
-            <div class="dnd-options" hidden>
-                <strong class="dnd-options-title"></strong>
-                <label class="settings-row settings-row--check"><input type="checkbox" class="o-legend"> <span>Afficher la légende</span></label>
-                <label class="settings-row settings-row--check"><input type="checkbox" class="o-bold"> <span>En gras</span></label>
-                <label class="settings-row">
-                    <span>Alignement dans la ligne</span>
-                    <select class="o-align">
-                        <option value="left">À gauche</option>
-                        <option value="center">Au centre</option>
-                        <option value="right">À droite</option>
-                    </select>
-                </label>
+                </div>
             </div>
         </div>`;
 }
 
 // Glisser-déposer : le champ suit le curseur dans la zone survolée (même bloc
 // de cartes uniquement). Le DOM est ensuite lu tel quel à l'enregistrement.
+// Aperçu : dans la carte, chaque champ s'affiche avec ses options (légende,
+// gras, alignement, modifiable). Dans la zone de gauche, il garde son nom.
+function refreshChipPreviews(root) {
+    root.querySelectorAll(".dnd-chip").forEach(chip => {
+        const inCard = Boolean(chip.closest('[data-zone="line"]'));
+        const legend = chip.dataset.legend !== "0";
+        const bold = chip.dataset.bold === "1";
+        const align = chip.dataset.align || "left";
+        const editable = chip.dataset.editable === "1";
+        const sample = editable ? "[ valeur ]" : "valeur";
+
+        chip.textContent = inCard ? (legend ? `${chip.dataset.label} : ${sample}` : sample) : chip.dataset.label;
+        chip.classList.toggle("dnd-chip--preview", inCard);
+        chip.classList.toggle("dnd-chip--bold", inCard && bold);
+        chip.classList.remove("dnd-chip--left", "dnd-chip--center", "dnd-chip--right");
+        if (inCard) chip.classList.add(`dnd-chip--${align}`);
+    });
+}
+
 let draggedChip = null;
 
 function wireDndLayout(body) {
@@ -464,6 +501,13 @@ function wireDndLayout(body) {
         panel.querySelector(".o-legend").checked = chip.dataset.legend === "1";
         panel.querySelector(".o-bold").checked = chip.dataset.bold === "1";
         panel.querySelector(".o-align").value = chip.dataset.align || "left";
+
+        const canEdit = isEditableKey(chip.dataset.key);
+        panel.querySelector(".o-editable").checked = canEdit && chip.dataset.editable === "1";
+        panel.querySelector(".o-editable").disabled = !canEdit;
+        panel.querySelector(".o-editable-hint").textContent = canEdit
+            ? ""
+            : "Non disponible : cette colonne vient du fichier source. Seuls les champs personnalisés, ic, poste IC et heure d'intervention sont modifiables.";
     });
 
     // Modification des options : on met à jour le champ sélectionné.
@@ -475,6 +519,8 @@ function wireDndLayout(body) {
         chip.dataset.legend = panel.querySelector(".o-legend").checked ? "1" : "0";
         chip.dataset.bold = panel.querySelector(".o-bold").checked ? "1" : "0";
         chip.dataset.align = panel.querySelector(".o-align").value;
+        chip.dataset.editable = panel.querySelector(".o-editable").checked && !panel.querySelector(".o-editable").disabled ? "1" : "0";
+        refreshChipPreviews(scopeEl);
     });
 
     body.addEventListener("dragend", () => {
@@ -484,6 +530,7 @@ function wireDndLayout(body) {
         body.querySelectorAll('[data-zone="line"]').forEach(line => {
             if (!line.querySelector(".dnd-chip")) line.remove();
         });
+        refreshChipPreviews(body);
     });
 }
 
@@ -592,6 +639,7 @@ function renderSettingsForm(draft) {
         <p class="settings-hint">Efface les dossiers mémorisés dans ce navigateur. Il faudra les reconnecter avec « Connecter les dossiers réseau ».</p>
         <button type="button" data-action="forget-folders">Oublier les dossiers</button>
     `;
+    refreshChipPreviews(body);
 }
 
 // Lit le formulaire et renvoie les paramètres correspondants (sans les enregistrer).
@@ -627,6 +675,7 @@ function readSettingsForm(form) {
         legend: chip.dataset.legend !== "0",
         bold: chip.dataset.bold === "1",
         align: chip.dataset.align,
+        editable: chip.dataset.editable === "1",
     });
 
     const rowsOf = scope => {

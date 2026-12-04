@@ -719,6 +719,44 @@ body {
     margin-left: auto;
 }
 
+.task-card-input {
+    font: inherit;
+    font-weight: inherit;
+    width: 7rem;
+    padding: 0 0.2rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.25rem;
+    background: white;
+}
+
+.dnd-card-mock .dnd-options {
+    margin-top: 0.75rem;
+}
+
+/* Aperçu des options dans la carte (voir refreshChipPreviews dans settings.js) */
+.dnd-line .dnd-chip--preview {
+    background: white;
+    font-size: 0.85rem;
+    cursor: grab;
+}
+
+.dnd-line .dnd-chip--bold {
+    font-weight: 700;
+}
+
+.dnd-line .dnd-chip--left {
+    margin-right: auto;
+}
+
+.dnd-line .dnd-chip--center {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.dnd-line .dnd-chip--right {
+    margin-left: auto;
+}
+
 .dnd-chip--selected {
     border-color: #1c366e;
     box-shadow: 0 0 0 2px #bfdbfe;

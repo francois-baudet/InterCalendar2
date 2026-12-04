@@ -105,9 +105,30 @@ function createTaskCard(task, options = {}) {
         items.forEach(item => {
             const field = document.createElement("span");
             field.className = "task-card-comment";
-            field.textContent = item.legend ? `${item.label} : ${item.text}` : item.text;
             if (item.bold) field.classList.add("task-card-field--bold");
             field.classList.add(`task-card-field--${item.align}`);
+
+            if (item.editable) {
+                // Champ modifiable : saisie directe. La clé "b:ic" ou "c:id" donne
+                // le nom de la valeur dans intervention-state2.json (ic, c_id...).
+                if (item.legend) field.append(`${item.label} : `);
+                const input = document.createElement("input");
+                input.type = "text";
+                input.className = "task-card-input";
+                input.value = item.value;
+                input.draggable = false;
+                input.placeholder = item.label;
+                input.addEventListener("mousedown", event => event.stopPropagation());
+                input.addEventListener("change", () => {
+                    input.dispatchEvent(new CustomEvent("task-field-change", {
+                        bubbles: true,
+                        detail: { nc: task.nc, changes: { [item.key.slice(2)]: input.value.trim() } },
+                    }));
+                });
+                field.appendChild(input);
+            } else {
+                field.textContent = item.legend ? `${item.label} : ${item.text}` : item.text;
+            }
             row.appendChild(field);
         });
         card.appendChild(row);
