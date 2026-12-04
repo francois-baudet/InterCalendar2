@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Tableau de bord interventions</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="app-header">
+        <h1>Tableau de bord des interventions</h1>
+    </header>
+
+    <section class="toolbar">
+        <button id="connect-folder" type="button">Connecter les dossiers réseau</button>
+        <button id="refresh-sources" type="button" disabled>Rafraîchir</button>
+        <span id="status-label" class="status-label">Non connecté.</span>
+    </section>
+    <section class="toolbar-hints" id="folder-hints">
+        <!-- Rempli en JavaScript à partir de config.js -->
+    </section>
+
+    <main class="layout">
+        <!-- Colonne Kanban -->
+        <section class="panel panel--backlog">
+            <h2>Interventions</h2>
+
+            <div class="tabs">
+                <button type="button" class="tab source-tab active" data-source="openNc">Open NC (actuel)</button>
+                <button type="button" class="tab source-tab" data-source="zaes">Zaes</button>
+            </div>
+
+            <div class="tabs">
+                <button type="button" class="tab backlog-tab active" data-view="toPlan">À planifier</button>
+                <button type="button" class="tab backlog-tab" data-view="overdue">Passées, toujours ouvertes</button>
+            </div>
+
+            <div id="backlog" class="task-column">
+                <!-- Les cartes seront ajoutées en JavaScript -->
+            </div>
+        </section>
+
+        <!-- Calendrier -->
+        <section class="panel panel--calendar">
+            <h2>Interventions planifiées</h2>
+
+            <div class="tabs">
+                <button type="button" class="tab calendar-tab active" data-view="month">Mois</button>
+                <button type="button" class="tab calendar-tab" data-view="week">Semaine</button>
+            </div>
+
+            <div class="calendar-header">
+                <button id="prev-month" type="button">◀</button>
+                <span id="month-label"></span>
+                <button id="next-month" type="button">▶</button>
+            </div>
+
+            <div class="calendar-weekdays">
+                <div>Lun</div>
+                <div>Mar</div>
+                <div>Mer</div>
+                <div>Jeu</div>
+                <div>Ven</div>
+                <div>Sam</div>
+                <div>Dim</div>
+            </div>
+
+            <div id="calendar-grid" class="calendar-grid">
+                <!-- Le calendrier sera généré en JavaScript -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Modale de détail : ouverte au double-clic sur une carte (voir js/cards.js / js/modal.js) -->
+    <div id="task-modal" class="modal-overlay" hidden>
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <button id="modal-close" class="modal-close" type="button" aria-label="Fermer">×</button>
+            <div id="modal-content"></div>
+        </div>
+    </div>
+
+    <!-- Sélecteur de créneau horaire : ouvert au drop sur un jour du calendrier (voir js/timeslot-modal.js) -->
+    <div id="timeslot-modal" class="modal-overlay" hidden>
+        <div class="modal modal--small" role="dialog" aria-modal="true" aria-labelledby="timeslot-title">
+            <button id="timeslot-cancel" class="modal-close" type="button" aria-label="Annuler">×</button>
+            <h3 id="timeslot-title">Créneau horaire</h3>
+            <div class="timeslot-options">
+                <button type="button" class="timeslot-option" data-value="11h-12h">11h - 12h</button>
+                <button type="button" class="timeslot-option" data-value="12h-13h">12h - 13h</button>
+            </div>
+            <div class="timeslot-custom">
+                <label for="timeslot-custom-input">Autre :</label>
+                <input type="text" id="timeslot-custom-input" placeholder="ex. 14h30-15h30">
+                <button type="button" id="timeslot-custom-confirm">Valider</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!--
+        Scripts classiques (pas de type="module") : ouvrir cette page en
+        double-clic (file://) bloque le chargement des modules ES par la
+        politique CORS du navigateur (origine "null"). L'ordre ci-dessous
+        respecte les dépendances entre fichiers (un fichier utilisé par un
+        autre est chargé avant lui).
+    -->
+    <script src="js/config.js"></script>
+    <script src="js/state.js"></script>
+    <script src="js/indexeddb.js"></script>
+    <script src="js/excel-utils.js"></script>
+    <script src="js/fs-files.js"></script>
+    <script src="js/directories.js"></script>
+    <script src="js/sources.js"></script>
+    <script src="js/dragdrop.js"></script>
+    <script src="js/cards.js"></script>
+    <script src="js/modal.js"></script>
+    <script src="js/timeslot-modal.js"></script>
+    <script src="js/day-popover.js"></script>
+    <script src="js/backlog.js"></script>
+    <script src="js/calendar.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/main.js"></script>
+</body>
+
+</html>
