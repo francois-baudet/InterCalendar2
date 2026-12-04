@@ -98,10 +98,16 @@ function createTaskCard(task, options = {}) {
     const lines = cardLines(task, rows);
 
     card.appendChild(headerRow);
-    lines.forEach(line => {
+    // Une ligne de la carte = des champs côte à côte (voir settings.js, cardLines).
+    lines.forEach(items => {
         const row = document.createElement("div");
-        row.className = "task-card-comment";
-        row.textContent = `${line.label} : ${line.text}`;
+        row.className = "task-card-line";
+        items.forEach(item => {
+            const field = document.createElement("span");
+            field.className = "task-card-comment";
+            field.textContent = `${item.label} : ${item.text}`;
+            row.appendChild(field);
+        });
         card.appendChild(row);
     });
 

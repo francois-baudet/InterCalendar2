@@ -67,7 +67,12 @@ const DEFAULT_TABS = [
 
 const DEFAULT_GROUPING = { enabled: true, crossTabs: false, otherTabSymbol: true };
 
-const DEFAULT_PLANNING_SHOWN = ["b:nc", "b:msn", "b:poste_ic", "b:description", "b:equipement", "b:heure_inter", "b:assignees"];
+const DEFAULT_PLANNING_LINES = [
+    ["b:nc", "b:msn", "b:poste_ic"],
+    ["b:description"],
+    ["b:equipement", "b:heure_inter"],
+    ["b:assignees"],
+];
 
 // Champs de l'intervention (non liés au JSON). `value` renvoie le texte affiché.
 const BUILTIN_FIELDS = [
@@ -167,15 +172,22 @@ function tabKeys(tab) {
     return [...new Set([...roleKeys, ...known])];
 }
 
-// Colonnes affichées par défaut sur une carte : description et équipement de l'onglet.
-function defaultBacklogKeys(tab) {
-    return [tab.roles.nc, tab.roles.msn, tab.roles.description, tab.roles.equipement].filter(Boolean).map(k => `json:${k}`);
+// Disposition par défaut d'une carte : une liste de lignes, chaque ligne étant
+// la liste des champs placés côte à côte.
+function defaultBacklogLines(tab) {
+    return [
+        [tab.roles.nc, tab.roles.msn].filter(Boolean).map(k => `json:${k}`),
+        [tab.roles.description].filter(Boolean).map(k => `json:${k}`),
+        [tab.roles.equipement].filter(Boolean).map(k => `json:${k}`),
+    ].filter(line => line.length > 0);
 }
 
 // Lignes de configuration d'une carte : une par colonne JSON, champ de
-// l'intervention et champ personnalisé. `stored` vient des paramètres ; sans
-// configuration enregistrée, on affiche les `defaults`.
-function buildFieldRows({ keys, stored, defaults, customFields }) {
+// l'intervention et champ personnalisé. Chaque champ affiché a une ligne
+// (`line`, numérotée à partir de 1) et une position dans la ligne (`order`).
+// `stored` vient des paramètres ; sans configuration enregistrée, on affiche
+// la disposition `defaultLines`.
+function buildFieldRows({ keys, stored, defaultLines, customFields }) {
     const all = [
         ...keys.map(k => ({ key: `json:${k}`, label: k })),
         ...BUILTIN_FIELDS.map(f => ({ key: f.key, label: f.label })),
@@ -184,17 +196,27 @@ function buildFieldRows({ keys, stored, defaults, customFields }) {
     const hasStored = Array.isArray(stored);
     const storedMap = new Map(hasStored ? stored.map(row => [row.key, row]) : []);
 
-    return all.map((field, i) => {
+    const defaults = new Map();
+    defaultLines.forEach((line, li) => line.forEach((key, pi) => defaults.set(key, { line: li + 1, order: pi + 1 })));
+
+    return all.map(field => {
         const saved = storedMap.get(field.key);
         if (saved) {
-            return { key: field.key, label: saved.label || field.label, show: !!saved.show, order: Number(saved.order) || 0 };
+            return {
+                key: field.key,
+                label: saved.label || field.label,
+                show: !!saved.show,
+                line: Number(saved.line) || 0,
+                order: Number(saved.order) || 0,
+            };
         }
-        const d = defaults.indexOf(field.key);
+        const d = defaults.get(field.key);
         return {
             key: field.key,
             label: field.label,
-            show: hasStored ? false : d >= 0,
-            order: d >= 0 ? d + 1 : 100 + i,
+            show: hasStored ? false : !!d,
+            line: d ? d.line : 0,
+            order: d ? d.order : 0,
         };
     });
 }
@@ -207,7 +229,7 @@ function backlogRows(tabId) {
             ? buildFieldRows({
                 keys: tabKeys(tab),
                 stored: getSettings().backlogCards[tabId],
-                defaults: defaultBacklogKeys(tab),
+                defaultLines: defaultBacklogLines(tab),
                 customFields: getCustomFields(),
             })
             : [];
@@ -222,7 +244,7 @@ function planningRows() {
         rowsCache.set("planning", buildFieldRows({
             keys,
             stored: getSettings().planningCards,
-            defaults: DEFAULT_PLANNING_SHOWN,
+            defaultLines: DEFAULT_PLANNING_LINES,
             customFields: getCustomFields(),
         }));
     }
@@ -237,13 +259,28 @@ function fieldValue(task, key) {
     return builtin ? builtin.value(task) : "";
 }
 
-// Lignes "libellé : valeur" d'une carte : champs cochés, dans l'ordre demandé.
+// Lignes d'une carte : tableau de lignes, chaque ligne étant la liste des
+// champs "libellé : valeur" placés côte à côte (champs vides omis).
+// Un champ affiché sans ligne (ancien réglage) va en fin de carte.
 function cardLines(task, rows) {
-    return rows
-        .filter(row => row.show)
-        .sort((a, b) => a.order - b.order)
-        .map(row => ({ label: row.label, text: String(fieldValue(task, row.key) ?? "") }))
-        .filter(line => line.text);
+    const shown = rows.filter(row => row.show).sort((a, b) => {
+        const la = a.line || 999, lb = b.line || 999;
+        return la !== lb ? la - lb : a.order - b.order;
+    });
+
+    const lines = [];
+    let current = null;
+    shown.forEach(row => {
+        const text = String(fieldValue(task, row.key) ?? "");
+        if (!text) return;
+        const lineNo = row.line || 999;
+        if (!current || current.no !== lineNo) {
+            current = { no: lineNo, items: [] };
+            lines.push(current);
+        }
+        current.items.push({ label: row.label, text });
+    });
+    return lines.map(line => line.items);
 }
 
 // ---------------------------------------------------------------------------
@@ -286,16 +323,17 @@ function keyHint(key) {
 }
 
 // Glisser-déposer : à gauche les champs disponibles, à droite une carte vierge.
-// Un champ posé sur la carte est affiché, et sa position dans la carte donne
-// son ordre. Un champ reposé dans la zone de gauche est masqué.
+// La carte est une suite de lignes ; les champs d'une même ligne s'affichent
+// côte à côte. La zone du bas crée une nouvelle ligne. Un champ reposé à
+// gauche est masqué. Chaque champ n'affiche que son nom.
 function renderDndScope(scope, title, rows) {
-    const chip = row => `
-        <div class="dnd-chip" draggable="true" data-key="${escapeHtml(row.key)}">
-            <span class="dnd-kind">${escapeHtml(keyHint(row.key))}</span>
-            <input type="text" class="r-label" value="${escapeHtml(row.label)}" aria-label="Libellé">
-        </div>`;
+    const chip = row => `<div class="dnd-chip" draggable="true" data-key="${escapeHtml(row.key)}" data-label="${escapeHtml(row.label)}">${escapeHtml(row.label)}</div>`;
 
-    const shown = rows.filter(row => row.show).sort((a, b) => a.order - b.order);
+    const shown = rows.filter(row => row.show);
+    const lineNumbers = [...new Set(shown.map(row => row.line || 999))].sort((a, b) => a - b);
+    const lines = lineNumbers.map(no => shown
+        .filter(row => (row.line || 999) === no)
+        .sort((a, b) => a.order - b.order));
     const hidden = rows.filter(row => !row.show);
 
     return `
@@ -308,20 +346,23 @@ function renderDndScope(scope, title, rows) {
                 </div>
                 <div class="dnd-card-mock">
                     <div class="dnd-card-header">Aperçu de la carte</div>
-                    <div class="dnd-zone dnd-card-body" data-zone="card">
-                        ${shown.map(chip).join("")}
+                    <div class="dnd-card-body">
+                        ${lines.map(line => `<div class="dnd-zone dnd-line" data-zone="line">${line.map(chip).join("")}</div>`).join("")}
+                        <div class="dnd-zone dnd-newline" data-zone="newline">Glisser ici pour une nouvelle ligne</div>
                     </div>
-                    <p class="settings-hint">Ordre de haut en bas. Reposer un champ à gauche le retire de la carte.</p>
+                    <p class="settings-hint">Les champs d'une même ligne s'affichent côte à côte, de gauche à droite. Reposer un champ à gauche le masque.</p>
                 </div>
             </div>
         </div>`;
 }
 
-// Glisser-déposer : le champ suit le curseur dans la zone survolée (même
-// bloc de cartes uniquement). Le DOM est ensuite lu tel quel à l'enregistrement.
+// Glisser-déposer : le champ suit le curseur dans la zone survolée (même bloc
+// de cartes uniquement). Le DOM est ensuite lu tel quel à l'enregistrement.
 let draggedChip = null;
 
 function wireDndLayout(body) {
+    const sameScope = zone => Boolean(draggedChip && zone && zone.closest(".dnd-scope") === draggedChip.closest(".dnd-scope"));
+
     body.addEventListener("dragstart", event => {
         const chip = event.target.closest(".dnd-chip");
         if (!chip) return;
@@ -333,26 +374,52 @@ function wireDndLayout(body) {
 
     body.addEventListener("dragover", event => {
         const zone = event.target.closest("[data-zone]");
-        if (!zone || !draggedChip || zone.closest(".dnd-scope") !== draggedChip.closest(".dnd-scope")) return;
+        if (!sameScope(zone)) return;
         event.preventDefault();
 
-        // Position d'insertion : avant le premier champ dont le milieu est sous le curseur.
+        // La nouvelle ligne est créée au dépôt, pas au survol.
+        if (zone.dataset.zone === "newline") return;
+
         const others = [...zone.querySelectorAll(".dnd-chip")].filter(chip => chip !== draggedChip);
-        const next = others.find(chip => {
-            const box = chip.getBoundingClientRect();
-            return event.clientY < box.top + box.height / 2;
-        });
+        let next;
+        if (zone.dataset.zone === "line") {
+            // Dans une ligne : insertion selon la position horizontale.
+            next = others.find(chip => {
+                const box = chip.getBoundingClientRect();
+                return event.clientX < box.left + box.width / 2;
+            });
+        } else {
+            // Zone de gauche : liste verticale.
+            next = others.find(chip => {
+                const box = chip.getBoundingClientRect();
+                return event.clientY < box.top + box.height / 2;
+            });
+        }
         if (next) zone.insertBefore(draggedChip, next);
         else zone.appendChild(draggedChip);
     });
 
     body.addEventListener("drop", event => {
-        if (draggedChip) event.preventDefault();
+        const zone = event.target.closest("[data-zone]");
+        if (!draggedChip || !sameScope(zone)) return;
+        event.preventDefault();
+
+        if (zone.dataset.zone === "newline") {
+            const line = document.createElement("div");
+            line.className = "dnd-zone dnd-line";
+            line.dataset.zone = "line";
+            line.appendChild(draggedChip);
+            zone.parentNode.insertBefore(line, zone);
+        }
     });
 
     body.addEventListener("dragend", () => {
         if (draggedChip) draggedChip.classList.remove("dnd-chip--dragging");
         draggedChip = null;
+        // Les lignes vidées par le glisser disparaissent.
+        body.querySelectorAll('[data-zone="line"]').forEach(line => {
+            if (!line.querySelector(".dnd-chip")) line.remove();
+        });
     });
 }
 
@@ -377,7 +444,7 @@ function renderSettingsForm(draft) {
         buildFieldRows({
             keys: tabKeys(tab),
             stored: draft.backlogCards[tab.id],
-            defaults: defaultBacklogKeys(tab),
+            defaultLines: defaultBacklogLines(tab),
             customFields: draft.customFields,
         })
     )).join("");
@@ -388,7 +455,7 @@ function renderSettingsForm(draft) {
         buildFieldRows({
             keys: [],
             stored: draft.planningCards,
-            defaults: DEFAULT_PLANNING_SHOWN,
+            defaultLines: DEFAULT_PLANNING_LINES,
             customFields: draft.customFields,
         })
     );
@@ -490,23 +557,21 @@ function readSettingsForm(form) {
         };
     });
 
-    // Champs de la carte (dans l'ordre visuel) : affichés, ordre = position.
-    // Champs de la zone de gauche : masqués.
+    // Carte : chaque ligne (de haut en bas), puis chaque champ (de gauche à
+    // droite). Zone de gauche : champs masqués. Ligne et position viennent du DOM.
     const rowsOf = scope => {
         const scopeEl = form.querySelector(`.dnd-scope[data-scope="${scope}"]`);
         if (!scopeEl) return [];
-        const cardChips = [...scopeEl.querySelectorAll('[data-zone="card"] .dnd-chip')];
-        const poolChips = [...scopeEl.querySelectorAll('[data-zone="pool"] .dnd-chip')];
-        const read = (chip, show, order) => ({
-            key: chip.dataset.key,
-            label: chip.querySelector(".r-label").value.trim(),
-            show,
-            order,
+        const out = [];
+        scopeEl.querySelectorAll('[data-zone="line"]').forEach((lineEl, li) => {
+            lineEl.querySelectorAll(".dnd-chip").forEach((chip, pi) => {
+                out.push({ key: chip.dataset.key, label: chip.dataset.label, show: true, line: li + 1, order: pi + 1 });
+            });
         });
-        return [
-            ...cardChips.map((chip, i) => read(chip, true, i + 1)),
-            ...poolChips.map((chip, i) => read(chip, false, 100 + i)),
-        ];
+        scopeEl.querySelectorAll('[data-zone="pool"] .dnd-chip').forEach((chip, i) => {
+            out.push({ key: chip.dataset.key, label: chip.dataset.label, show: false, line: 0, order: 100 + i });
+        });
+        return out;
     };
 
     const backlogCards = {};
