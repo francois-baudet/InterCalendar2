@@ -268,21 +268,75 @@ function keyHint(key) {
     return "champ de l'intervention";
 }
 
-function renderRowsTable(scope, title, rows) {
-    const trs = rows.map(row => `
-        <tr data-scope="${escapeHtml(scope)}" data-key="${escapeHtml(row.key)}">
-            <td><input type="checkbox" class="r-show" ${row.show ? "checked" : ""}></td>
-            <td><input type="number" class="r-order" min="0" value="${row.order}"></td>
-            <td><input type="text" class="r-label" value="${escapeHtml(row.label)}"></td>
-            <td class="settings-hint">${escapeHtml(keyHint(row.key))}</td>
-        </tr>`).join("");
+// Glisser-déposer : à gauche les champs disponibles, à droite une carte vierge.
+// Un champ posé sur la carte est affiché, et sa position dans la carte donne
+// son ordre. Un champ reposé dans la zone de gauche est masqué.
+function renderDndScope(scope, title, rows) {
+    const chip = row => `
+        <div class="dnd-chip" draggable="true" data-key="${escapeHtml(row.key)}">
+            <span class="dnd-kind">${escapeHtml(keyHint(row.key))}</span>
+            <input type="text" class="r-label" value="${escapeHtml(row.label)}" aria-label="Libellé">
+        </div>`;
+
+    const shown = rows.filter(row => row.show).sort((a, b) => a.order - b.order);
+    const hidden = rows.filter(row => !row.show);
 
     return `
-        <h4>${escapeHtml(title)}</h4>
-        <table class="settings-table rows-table">
-            <thead><tr><th>Afficher</th><th>Ordre</th><th>Libellé</th><th>Champ</th></tr></thead>
-            <tbody>${trs}</tbody>
-        </table>`;
+        <div class="dnd-scope" data-scope="${escapeHtml(scope)}">
+            <h4>${escapeHtml(title)}</h4>
+            <div class="dnd-layout">
+                <div class="dnd-zone dnd-pool" data-zone="pool">
+                    <p class="settings-hint">Champs disponibles. Glisser sur la carte pour l'afficher.</p>
+                    ${hidden.map(chip).join("")}
+                </div>
+                <div class="dnd-card-mock">
+                    <div class="dnd-card-header">NC — msn — poste</div>
+                    <div class="dnd-zone dnd-card-body" data-zone="card">
+                        ${shown.map(chip).join("")}
+                    </div>
+                    <p class="settings-hint">Ordre de haut en bas. Reposer un champ à gauche le retire de la carte.</p>
+                </div>
+            </div>
+        </div>`;
+}
+
+// Glisser-déposer : le champ suit le curseur dans la zone survolée (même
+// bloc de cartes uniquement). Le DOM est ensuite lu tel quel à l'enregistrement.
+let draggedChip = null;
+
+function wireDndLayout(body) {
+    body.addEventListener("dragstart", event => {
+        const chip = event.target.closest(".dnd-chip");
+        if (!chip) return;
+        draggedChip = chip;
+        chip.classList.add("dnd-chip--dragging");
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", chip.dataset.key);
+    });
+
+    body.addEventListener("dragover", event => {
+        const zone = event.target.closest("[data-zone]");
+        if (!zone || !draggedChip || zone.closest(".dnd-scope") !== draggedChip.closest(".dnd-scope")) return;
+        event.preventDefault();
+
+        // Position d'insertion : avant le premier champ dont le milieu est sous le curseur.
+        const others = [...zone.querySelectorAll(".dnd-chip")].filter(chip => chip !== draggedChip);
+        const next = others.find(chip => {
+            const box = chip.getBoundingClientRect();
+            return event.clientY < box.top + box.height / 2;
+        });
+        if (next) zone.insertBefore(draggedChip, next);
+        else zone.appendChild(draggedChip);
+    });
+
+    body.addEventListener("drop", event => {
+        if (draggedChip) event.preventDefault();
+    });
+
+    body.addEventListener("dragend", () => {
+        if (draggedChip) draggedChip.classList.remove("dnd-chip--dragging");
+        draggedChip = null;
+    });
 }
 
 function renderSettingsForm(draft) {
@@ -300,7 +354,7 @@ function renderSettingsForm(draft) {
     const tabBlocks = draft.tabs.map(tab => renderTabBlock(tab, draft)).join("")
         || "<p class=\"settings-hint\">Aucun onglet. Ajoutez-en un ci-dessous.</p>";
 
-    const backlogTables = draft.tabs.map(tab => renderRowsTable(
+    const backlogTables = draft.tabs.map(tab => renderDndScope(
         tab.id,
         `Cartes de l'onglet « ${tab.label} »`,
         buildFieldRows({
@@ -311,7 +365,7 @@ function renderSettingsForm(draft) {
         })
     )).join("");
 
-    const planningTable = renderRowsTable(
+    const planningTable = renderDndScope(
         "planning",
         "Cartes du planning (tous onglets)",
         buildFieldRows({
@@ -419,12 +473,24 @@ function readSettingsForm(form) {
         };
     });
 
-    const rowsOf = scope => [...form.querySelectorAll(`tr[data-scope="${scope}"]`)].map(tr => ({
-        key: tr.dataset.key,
-        label: tr.querySelector(".r-label").value.trim(),
-        show: tr.querySelector(".r-show").checked,
-        order: Number(tr.querySelector(".r-order").value) || 0,
-    }));
+    // Champs de la carte (dans l'ordre visuel) : affichés, ordre = position.
+    // Champs de la zone de gauche : masqués.
+    const rowsOf = scope => {
+        const scopeEl = form.querySelector(`.dnd-scope[data-scope="${scope}"]`);
+        if (!scopeEl) return [];
+        const cardChips = [...scopeEl.querySelectorAll('[data-zone="card"] .dnd-chip')];
+        const poolChips = [...scopeEl.querySelectorAll('[data-zone="pool"] .dnd-chip')];
+        const read = (chip, show, order) => ({
+            key: chip.dataset.key,
+            label: chip.querySelector(".r-label").value.trim(),
+            show,
+            order,
+        });
+        return [
+            ...cardChips.map((chip, i) => read(chip, true, i + 1)),
+            ...poolChips.map((chip, i) => read(chip, false, 100 + i)),
+        ];
+    };
 
     const backlogCards = {};
     tabs.forEach(tab => { backlogCards[tab.id] = rowsOf(tab.id); });
@@ -487,6 +553,7 @@ function wireSettingsModal() {
     const form = document.getElementById("settings-form");
     const body = document.getElementById("settings-body");
 
+    wireDndLayout(body);
     document.getElementById("open-settings").addEventListener("click", openSettingsModal);
     document.getElementById("settings-close").addEventListener("click", closeSettingsModal);
     document.getElementById("settings-cancel").addEventListener("click", closeSettingsModal);

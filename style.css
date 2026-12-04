@@ -561,6 +561,85 @@ body {
     font-size: 0.85rem;
 }
 
+/* Glisser-déposer des champs sur une carte vierge (voir settings.js) */
+.dnd-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    align-items: start;
+}
+
+.dnd-zone {
+    min-height: 4rem;
+    border: 1px dashed #d1d5db;
+    border-radius: 0.5rem;
+    padding: 0.4rem;
+    background: #f9fafb;
+}
+
+.dnd-zone.dnd-pool .settings-hint {
+    margin: 0 0 0.35rem 0;
+}
+
+.dnd-card-mock {
+    border: 1px solid #9ca3af;
+    border-radius: 0.375rem;
+    background: white;
+    padding: 0.5rem 0.65rem;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+.dnd-card-mock .dnd-card-header {
+    font-weight: 600;
+    font-size: 0.85rem;
+    margin-bottom: 0.35rem;
+    color: #111827;
+}
+
+.dnd-card-mock .dnd-zone.dnd-card-body {
+    border-style: solid;
+    border-color: #e5e7eb;
+    background: white;
+    min-height: 5rem;
+}
+
+.dnd-card-mock .settings-hint {
+    margin: 0.35rem 0 0 0;
+}
+
+.dnd-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.45rem;
+    margin: 0.2rem 0;
+    border: 1px solid #d1d5db;
+    border-radius: 0.375rem;
+    background: white;
+    cursor: grab;
+    font-size: 0.8rem;
+}
+
+.dnd-chip--dragging {
+    opacity: 0.45;
+}
+
+.dnd-kind {
+    flex: 0 0 auto;
+    font-size: 0.7rem;
+    color: #6b7280;
+    white-space: nowrap;
+}
+
+.dnd-chip .r-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.15rem 0.35rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.3rem;
+    font-size: 0.8rem;
+}
+
 .rows-table input[type="number"] {
     width: 4.5rem;
     padding: 0.2rem 0.3rem;
