@@ -67,7 +67,7 @@ const DEFAULT_TABS = [
 
 const DEFAULT_GROUPING = { enabled: true, crossTabs: false, otherTabSymbol: true };
 
-const DEFAULT_PLANNING_SHOWN = ["b:description", "b:equipement", "b:heure_inter", "b:assignees"];
+const DEFAULT_PLANNING_SHOWN = ["b:nc", "b:msn", "b:poste_ic", "b:description", "b:equipement", "b:heure_inter", "b:assignees"];
 
 // Champs de l'intervention (non liés au JSON). `value` renvoie le texte affiché.
 const BUILTIN_FIELDS = [
@@ -83,6 +83,7 @@ const BUILTIN_FIELDS = [
     { key: "b:ic", label: "Intervention card (ic)", value: t => t.ic },
     { key: "b:poste_ic", label: "Poste IC", value: t => t.poste_ic },
     { key: "b:plannedDate", label: "Date planifiée", value: t => t.plannedDate },
+    { key: "b:currentStation", label: "Station actuelle (planning)", value: t => t.currentStation },
     { key: "b:assignees", label: "Assigné à", value: t => (t.assignees || []).join(", ") },
 ];
 
@@ -152,7 +153,7 @@ function tabKeys(tab) {
 
 // Colonnes affichées par défaut sur une carte : description et équipement de l'onglet.
 function defaultBacklogKeys(tab) {
-    return [tab.roles.description, tab.roles.equipement].filter(Boolean).map(k => `json:${k}`);
+    return [tab.roles.nc, tab.roles.msn, tab.roles.description, tab.roles.equipement].filter(Boolean).map(k => `json:${k}`);
 }
 
 // Lignes de configuration d'une carte : une par colonne JSON, champ de
@@ -290,7 +291,7 @@ function renderDndScope(scope, title, rows) {
                     ${hidden.map(chip).join("")}
                 </div>
                 <div class="dnd-card-mock">
-                    <div class="dnd-card-header">NC — msn — poste</div>
+                    <div class="dnd-card-header">Aperçu de la carte</div>
                     <div class="dnd-zone dnd-card-body" data-zone="card">
                         ${shown.map(chip).join("")}
                     </div>
@@ -557,9 +558,6 @@ function wireSettingsModal() {
     document.getElementById("open-settings").addEventListener("click", openSettingsModal);
     document.getElementById("settings-close").addEventListener("click", closeSettingsModal);
     document.getElementById("settings-cancel").addEventListener("click", closeSettingsModal);
-    modal.addEventListener("click", event => {
-        if (event.target === modal) closeSettingsModal();
-    });
     document.addEventListener("keydown", event => {
         if (event.key === "Escape" && !modal.hidden) closeSettingsModal();
     });

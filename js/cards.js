@@ -66,28 +66,10 @@ function createTaskCard(task, options = {}) {
         (isSelected ? " task-card--selected" : "");
     card.dataset.id = task.nc;
 
-    // Liste (kanban) : station actuelle déduite du planning. Calendrier
-    // (hideStatusSelect vrai uniquement là, voir calendar.js) : poste IC
-    // renseigné manuellement une fois l'intervention planifiée.
-    const currentPoste = options.hideStatusSelect ? (task.poste_ic || "") : (task.currentStation || "");
-
+    // Ligne du haut : seulement les éléments d'interface (statut, symbole).
+    // Tout le texte de la carte vient des champs configurés (settings.js).
     const headerRow = document.createElement("div");
     headerRow.className = "task-card-header-row";
-
-    const header = document.createElement("div");
-    header.className = "task-card-header";
-    header.textContent = ` ${task.nc} — ${task.msn || "MSN ?"}${currentPoste ? " - " + currentPoste : ""}`;
-
-    headerRow.appendChild(header);
-
-    // Repère visuel pour les NC ayant déjà un numéro d'intervention card.
-    if (task.ic) {
-        const icBadge = document.createElement("span");
-        icBadge.className = "task-card-ic-badge";
-        icBadge.textContent = "IC";
-        icBadge.title = `Intervention card : ${task.ic}`;
-        headerRow.appendChild(icBadge);
-    }
 
     // Symbole (backlog) : une NC ouverte d'un autre onglet concerne le même msn.
     if (!options.hideStatusSelect) {

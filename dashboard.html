@@ -100,10 +100,12 @@
     </div>
 
     <!-- Paramètres de l'application (bouton « Paramètres », voir js/settings.js) -->
-    <div id="settings-modal" class="modal-overlay" hidden>
-        <div class="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-            <button id="settings-close" class="modal-close" type="button" aria-label="Fermer">×</button>
-            <h2 id="settings-title">Paramètres</h2>
+    <div id="settings-modal" class="settings-page" hidden>
+        <div class="modal modal--wide settings-panel" role="region" aria-labelledby="settings-title">
+            <div class="settings-head">
+                <h2 id="settings-title">Paramètres</h2>
+                <button id="settings-close" type="button">← Retour au tableau de bord</button>
+            </div>
             <form id="settings-form">
                 <div id="settings-body"></div>
                 <div class="settings-actions">
