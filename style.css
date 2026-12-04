@@ -701,6 +701,43 @@ body {
     gap: 0 0.7rem;
 }
 
+/* Options d'un champ de carte : gras, alignement dans sa ligne */
+.task-card-field--bold {
+    font-weight: 700;
+}
+
+.task-card-field--left {
+    margin-right: auto;
+}
+
+.task-card-field--center {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.task-card-field--right {
+    margin-left: auto;
+}
+
+.dnd-chip--selected {
+    border-color: #1c366e;
+    box-shadow: 0 0 0 2px #bfdbfe;
+}
+
+.dnd-options {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.5rem;
+    background: #f9fafb;
+}
+
+.dnd-options-title {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
+}
+
 .dnd-chip {
     width: auto;
 }

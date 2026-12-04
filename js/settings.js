@@ -182,6 +182,18 @@ function defaultBacklogLines(tab) {
     ].filter(line => line.length > 0);
 }
 
+// Options d'affichage d'un champ : légende ("Libellé : valeur" ou valeur seule),
+// gras, alignement dans sa ligne (gauche, centre, droite).
+const FIELD_ALIGNS = ["left", "center", "right"];
+
+function fieldStyle(source) {
+    return {
+        legend: source.legend !== false,
+        bold: !!source.bold,
+        align: FIELD_ALIGNS.includes(source.align) ? source.align : "left",
+    };
+}
+
 // Lignes de configuration d'une carte : une par colonne JSON, champ de
 // l'intervention et champ personnalisé. Chaque champ affiché a une ligne
 // (`line`, numérotée à partir de 1) et une position dans la ligne (`order`).
@@ -208,6 +220,7 @@ function buildFieldRows({ keys, stored, defaultLines, customFields }) {
                 show: !!saved.show,
                 line: Number(saved.line) || 0,
                 order: Number(saved.order) || 0,
+                ...fieldStyle(saved),
             };
         }
         const d = defaults.get(field.key);
@@ -217,6 +230,7 @@ function buildFieldRows({ keys, stored, defaultLines, customFields }) {
             show: hasStored ? false : !!d,
             line: d ? d.line : 0,
             order: d ? d.order : 0,
+            ...fieldStyle({}),
         };
     });
 }
@@ -278,7 +292,13 @@ function cardLines(task, rows) {
             current = { no: lineNo, items: [] };
             lines.push(current);
         }
-        current.items.push({ label: row.label, text });
+        current.items.push({
+            label: row.label,
+            text,
+            legend: row.legend !== false,
+            bold: !!row.bold,
+            align: FIELD_ALIGNS.includes(row.align) ? row.align : "left",
+        });
     });
     return lines.map(line => line.items);
 }
@@ -327,7 +347,11 @@ function keyHint(key) {
 // côte à côte. La zone du bas crée une nouvelle ligne. Un champ reposé à
 // gauche est masqué. Chaque champ n'affiche que son nom.
 function renderDndScope(scope, title, rows) {
-    const chip = row => `<div class="dnd-chip" draggable="true" data-key="${escapeHtml(row.key)}" data-label="${escapeHtml(row.label)}">${escapeHtml(row.label)}</div>`;
+    const chip = row => {
+        const style = fieldStyle(row);
+        return `<div class="dnd-chip" draggable="true" data-key="${escapeHtml(row.key)}" data-label="${escapeHtml(row.label)}"`
+            + ` data-legend="${style.legend ? 1 : 0}" data-bold="${style.bold ? 1 : 0}" data-align="${style.align}">${escapeHtml(row.label)}</div>`;
+    };
 
     const shown = rows.filter(row => row.show);
     const lineNumbers = [...new Set(shown.map(row => row.line || 999))].sort((a, b) => a - b);
@@ -352,6 +376,19 @@ function renderDndScope(scope, title, rows) {
                     </div>
                     <p class="settings-hint">Les champs d'une même ligne s'affichent côte à côte, de gauche à droite. Reposer un champ à gauche le masque.</p>
                 </div>
+            </div>
+            <div class="dnd-options" hidden>
+                <strong class="dnd-options-title"></strong>
+                <label class="settings-row settings-row--check"><input type="checkbox" class="o-legend"> <span>Afficher la légende</span></label>
+                <label class="settings-row settings-row--check"><input type="checkbox" class="o-bold"> <span>En gras</span></label>
+                <label class="settings-row">
+                    <span>Alignement dans la ligne</span>
+                    <select class="o-align">
+                        <option value="left">À gauche</option>
+                        <option value="center">Au centre</option>
+                        <option value="right">À droite</option>
+                    </select>
+                </label>
             </div>
         </div>`;
 }
@@ -411,6 +448,33 @@ function wireDndLayout(body) {
             line.appendChild(draggedChip);
             zone.parentNode.insertBefore(line, zone);
         }
+    });
+
+    // Clic sur un champ : ouvre ses options (légende, gras, alignement).
+    body.addEventListener("click", event => {
+        const chip = event.target.closest(".dnd-chip");
+        if (!chip) return;
+        const scopeEl = chip.closest(".dnd-scope");
+        scopeEl.querySelectorAll(".dnd-chip--selected").forEach(c => c.classList.remove("dnd-chip--selected"));
+        chip.classList.add("dnd-chip--selected");
+
+        const panel = scopeEl.querySelector(".dnd-options");
+        panel.hidden = false;
+        panel.querySelector(".dnd-options-title").textContent = `Options : ${chip.dataset.label}`;
+        panel.querySelector(".o-legend").checked = chip.dataset.legend === "1";
+        panel.querySelector(".o-bold").checked = chip.dataset.bold === "1";
+        panel.querySelector(".o-align").value = chip.dataset.align || "left";
+    });
+
+    // Modification des options : on met à jour le champ sélectionné.
+    body.addEventListener("change", event => {
+        const panel = event.target.closest(".dnd-options");
+        if (!panel) return;
+        const chip = panel.closest(".dnd-scope").querySelector(".dnd-chip--selected");
+        if (!chip) return;
+        chip.dataset.legend = panel.querySelector(".o-legend").checked ? "1" : "0";
+        chip.dataset.bold = panel.querySelector(".o-bold").checked ? "1" : "0";
+        chip.dataset.align = panel.querySelector(".o-align").value;
     });
 
     body.addEventListener("dragend", () => {
@@ -559,17 +623,23 @@ function readSettingsForm(form) {
 
     // Carte : chaque ligne (de haut en bas), puis chaque champ (de gauche à
     // droite). Zone de gauche : champs masqués. Ligne et position viennent du DOM.
+    const chipStyle = chip => fieldStyle({
+        legend: chip.dataset.legend !== "0",
+        bold: chip.dataset.bold === "1",
+        align: chip.dataset.align,
+    });
+
     const rowsOf = scope => {
         const scopeEl = form.querySelector(`.dnd-scope[data-scope="${scope}"]`);
         if (!scopeEl) return [];
         const out = [];
         scopeEl.querySelectorAll('[data-zone="line"]').forEach((lineEl, li) => {
             lineEl.querySelectorAll(".dnd-chip").forEach((chip, pi) => {
-                out.push({ key: chip.dataset.key, label: chip.dataset.label, show: true, line: li + 1, order: pi + 1 });
+                out.push({ key: chip.dataset.key, label: chip.dataset.label, show: true, line: li + 1, order: pi + 1, ...chipStyle(chip) });
             });
         });
         scopeEl.querySelectorAll('[data-zone="pool"] .dnd-chip').forEach((chip, i) => {
-            out.push({ key: chip.dataset.key, label: chip.dataset.label, show: false, line: 0, order: 100 + i });
+            out.push({ key: chip.dataset.key, label: chip.dataset.label, show: false, line: 0, order: 100 + i, ...chipStyle(chip) });
         });
         return out;
     };

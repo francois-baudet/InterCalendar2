@@ -105,7 +105,9 @@ function createTaskCard(task, options = {}) {
         items.forEach(item => {
             const field = document.createElement("span");
             field.className = "task-card-comment";
-            field.textContent = `${item.label} : ${item.text}`;
+            field.textContent = item.legend ? `${item.label} : ${item.text}` : item.text;
+            if (item.bold) field.classList.add("task-card-field--bold");
+            field.classList.add(`task-card-field--${item.align}`);
             row.appendChild(field);
         });
         card.appendChild(row);
