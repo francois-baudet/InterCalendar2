@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Paramètres - Tableau de bord interventions</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="settings-body">
+    <header class="app-header">
+        <h1>Paramètres</h1>
+    </header>
+
+    <main class="settings-wrap">
+        <div class="settings-top">
+            <a class="button-link" href="dashboard.html">← Retour au tableau de bord</a>
+            <span id="settings-message" class="settings-message" role="status"></span>
+        </div>
+
+        <form id="settings-form">
+            <div id="settings-body"></div>
+            <div class="settings-actions">
+                <button type="button" id="settings-reset">Valeurs par défaut</button>
+                <a class="button-link" href="dashboard.html">Annuler</a>
+                <button type="submit" id="settings-save">Enregistrer</button>
+            </div>
+        </form>
+    </main>
+
+    <!-- Scripts classiques, comme sur le tableau de bord (voir dashboard.html) -->
+    <script src="js/config.js"></script>
+    <script src="js/indexeddb.js"></script>
+    <script src="js/modal.js"></script>
+    <script src="js/settings.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", wireSettingsPage);
+    </script>
+</body>
+</html>

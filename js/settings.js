@@ -20,7 +20,7 @@
 // - cardLines(task, rows) : lignes "libellé : valeur" d'une carte.
 // - getCustomFields() : champs personnalisés.
 // - invalidateRowsCache() : à appeler après un changement de colonnes JSON.
-// - openSettingsModal() / wireSettingsModal() : modale de paramétrage.
+// - wireSettingsPage() : câble la page Paramètres (settings.html).
 
 const SETTINGS_KEY = "dashboard:settings";
 
@@ -144,10 +144,26 @@ function getCustomFields() {
     return getSettings().customFields;
 }
 
+// Colonnes des JSON relevées au dernier import, par onglet. Stockées dans le
+// navigateur pour que la page Paramètres puisse les proposer sans le tableau de bord.
+const JSON_KEYS_STORAGE = "dashboard:jsonKeys";
+
+function getJsonKeys() {
+    try {
+        return JSON.parse(localStorage.getItem(JSON_KEYS_STORAGE) || "{}") || {};
+    } catch (err) {
+        return {};
+    }
+}
+
+function saveJsonKeys(keysByTab) {
+    localStorage.setItem(JSON_KEYS_STORAGE, JSON.stringify(keysByTab));
+}
+
 // Colonnes du JSON d'un onglet : celles des rôles (toujours) + celles vues à l'import.
 function tabKeys(tab) {
     const roleKeys = Object.values(tab.roles || {}).filter(Boolean);
-    const known = (state.jsonKeys && state.jsonKeys[tab.id]) || [];
+    const known = getJsonKeys()[tab.id] || [];
     return [...new Set([...roleKeys, ...known])];
 }
 
@@ -524,53 +540,41 @@ function readSettingsForm(form) {
     };
 }
 
-function openSettingsModal() {
-    renderSettingsForm(getSettings());
-    document.getElementById("settings-modal").hidden = false;
-}
-
-function closeSettingsModal() {
-    document.getElementById("settings-modal").hidden = true;
-}
-
 // Efface les dossiers mémorisés (handles IndexedDB), après confirmation.
-async function forgetFoldersWithConfirm() {
-    if (!confirm("Oublier les dossiers connectés ? Il faudra les sélectionner à nouveau.")) return;
+// Le tableau de bord demandera alors de reconnecter les dossiers.
+async function forgetFolders() {
+    if (!confirm("Oublier les dossiers connectés ? Il faudra les sélectionner à nouveau sur le tableau de bord.")) return;
     try {
         await idbClearAll();
-        state.directoryHandles = { contourExportPlanning: null, dashboardData: null };
-        state.refreshButton.disabled = true;
-        renderFolderHints();
-        closeSettingsModal();
-        setStatus("Dossiers oubliés. Cliquez sur « Connecter les dossiers réseau ».");
+        showSettingsMessage("Dossiers oubliés. Ouvrez le tableau de bord et cliquez sur « Connecter les dossiers réseau ».");
     } catch (err) {
         console.error(err);
-        setStatus(`Erreur : ${err.message}`);
+        showSettingsMessage(`Erreur : ${err.message}`);
     }
 }
 
-function wireSettingsModal() {
-    const modal = document.getElementById("settings-modal");
+function showSettingsMessage(text) {
+    document.getElementById("settings-message").textContent = text;
+}
+
+// Page Paramètres (settings.html) : affiche les réglages, puis enregistre et
+// revient au tableau de bord, qui relit les réglages à son chargement.
+function wireSettingsPage() {
     const form = document.getElementById("settings-form");
     const body = document.getElementById("settings-body");
 
     wireDndLayout(body);
-    document.getElementById("open-settings").addEventListener("click", openSettingsModal);
-    document.getElementById("settings-close").addEventListener("click", closeSettingsModal);
-    document.getElementById("settings-cancel").addEventListener("click", closeSettingsModal);
-    document.addEventListener("keydown", event => {
-        if (event.key === "Escape" && !modal.hidden) closeSettingsModal();
-    });
+    renderSettingsForm(getSettings());
 
-    // Actions de la modale : on relit le formulaire (sans rien enregistrer),
-    // on modifie le brouillon, puis on le redessine.
+    // Actions : on relit le formulaire (sans rien enregistrer), on modifie le
+    // brouillon, puis on le redessine.
     body.addEventListener("click", event => {
         const button = event.target.closest("[data-action]");
         if (!button) return;
         const action = button.dataset.action;
 
         if (action === "forget-folders") {
-            forgetFoldersWithConfirm();
+            forgetFolders();
             return;
         }
 
@@ -617,12 +621,7 @@ function wireSettingsModal() {
 
     form.addEventListener("submit", event => {
         event.preventDefault();
-        const prev = getSettings();
-        const next = readSettingsForm(form);
-        saveSettings(next);
-        // Onglets ou fichiers modifiés : il faut relire les sources.
-        const needsReload = JSON.stringify([prev.tabs, prev.sources]) !== JSON.stringify([next.tabs, next.sources]);
-        closeSettingsModal();
-        document.dispatchEvent(new CustomEvent("settings-changed", { detail: { sourcesChanged: needsReload } }));
+        saveSettings(readSettingsForm(form));
+        window.location.href = "dashboard.html";
     });
 }

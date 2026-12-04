@@ -128,6 +128,7 @@ async function importBacklogTabs() {
     }
 
     state.sourceRecords = records;
+    saveJsonKeys(state.jsonKeys);
     invalidateRowsCache();
     return missing;
 }

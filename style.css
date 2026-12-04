@@ -153,47 +153,51 @@ body {
 }
 
 /* Paramètres : page pleine (voir settings.js), affichée à la place du tableau de bord */
-.settings-page {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
+/* Page Paramètres (settings.html) */
+.settings-body {
+    background: #f3f4f6;
+}
+
+.settings-wrap {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 1rem 1.5rem 2rem;
+}
+
+.settings-wrap > form {
     background: white;
-    overflow-y: auto;
+    border-radius: 0.5rem;
+    padding: 1rem 1.5rem 1.5rem;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
 }
 
-.settings-panel {
-    width: 100%;
-    max-width: none;
-    min-height: 100%;
-    max-height: none;
-    overflow: visible;
-    margin: 0;
-    padding: 0 2rem 2rem;
-    border-radius: 0;
-    box-shadow: none;
-}
-
-.settings-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
+.settings-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    margin: 0 -2rem 0.5rem;
-    padding: 0.9rem 2rem;
-    background: white;
-    border-bottom: 1px solid #e5e7eb;
+    margin-bottom: 0.75rem;
 }
 
-.settings-head button {
+.settings-message {
+    font-size: 0.85rem;
+    color: #374151;
+}
+
+.button-link {
+    display: inline-block;
     padding: 0.4rem 0.9rem;
     border: 1px solid #d1d5db;
     border-radius: 0.375rem;
     background: white;
-    cursor: pointer;
+    color: #111827;
+    text-decoration: none;
     font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.button-link:hover {
+    background: #f3f4f6;
 }
 
 /* Paramètres (voir settings.js) */

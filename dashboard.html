@@ -14,7 +14,7 @@
     <section class="toolbar">
         <button id="connect-folder" type="button">Connecter les dossiers réseau</button>
         <button id="refresh-sources" type="button" disabled>Rafraîchir</button>
-        <button id="open-settings" type="button">Paramètres</button>
+        <a id="open-settings" class="button-link" href="settings.html">Paramètres</a>
         <span id="status-label" class="status-label">Non connecté.</span>
     </section>
     <section class="toolbar-hints" id="folder-hints">
@@ -96,24 +96,6 @@
                 <input type="text" id="timeslot-custom-input" placeholder="ex. 14h30-15h30">
                 <button type="button" id="timeslot-custom-confirm">Valider</button>
             </div>
-        </div>
-    </div>
-
-    <!-- Paramètres de l'application (bouton « Paramètres », voir js/settings.js) -->
-    <div id="settings-modal" class="settings-page" hidden>
-        <div class="modal modal--wide settings-panel" role="region" aria-labelledby="settings-title">
-            <div class="settings-head">
-                <h2 id="settings-title">Paramètres</h2>
-                <button id="settings-close" type="button">← Retour au tableau de bord</button>
-            </div>
-            <form id="settings-form">
-                <div id="settings-body"></div>
-                <div class="settings-actions">
-                    <button type="button" id="settings-reset">Valeurs par défaut</button>
-                    <button type="button" id="settings-cancel">Annuler</button>
-                    <button type="submit" id="settings-save">Enregistrer</button>
-                </div>
-            </form>
         </div>
     </div>
 

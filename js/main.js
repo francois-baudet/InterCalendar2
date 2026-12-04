@@ -80,17 +80,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     state.refreshButton = document.getElementById("refresh-sources");
 
     wireTimeSlotModal();
-    wireSettingsModal();
-
-    // Paramètres modifiés : si un nom de fichier source a changé, on relit les
-    // sources ; sinon on redessine seulement (cartes, filtres, regroupement).
-    document.addEventListener("settings-changed", async event => {
-        if (event.detail.sourcesChanged && !state.refreshButton.disabled) {
-            await loadAllSources();
-        } else {
-            refreshView();
-        }
-    });
 
     // Fermeture de la modale de détail (voir modal.js) : bouton, clic sur le
     // fond, ou touche Échap.
