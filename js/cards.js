@@ -14,6 +14,10 @@
 
 const STATUS_INTER_OPTIONS = ["à planifier","planifié", "attente ZAST", "attente AIRBUS"];
 
+// Couleur de carte selon la source de la NC (voir sources.js) : SEP (fichier
+// Open NC) en bleu, Zaes en jaune.
+const SOURCE_CARD_CLASS = { openNc: "task-card--sep", zaes: "task-card--zaes" };
+
 // Menu déroulant status_inter. Le changement est propagé via un événement DOM
 // ("task-status-change", à écouter une seule fois par main.js) plutôt qu'un
 // callback filé à travers backlog.js/calendar.js/ui.js — cohérent avec le
@@ -59,6 +63,7 @@ function createTaskCard(task, options = {}) {
 
     const card = document.createElement("div");
     card.className = "task-card" +
+        (SOURCE_CARD_CLASS[task.source] ? " " + SOURCE_CARD_CLASS[task.source] : "") +
         (options.nested ? " task-card--nested" : "") +
         (isClosed ? " task-card--closed" : "") +
         (isSelected ? " task-card--selected" : "");

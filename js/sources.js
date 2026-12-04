@@ -1,5 +1,5 @@
 // Import des sources (xlsx planning + JSON Open NC, généré par Excel à chaque
-// sauvegarde) + gestion du fichier mutable intervention-state.json + jointure
+// sauvegarde) + gestion du fichier mutable intervention-state2.json + jointure
 // en mémoire des 3 sources.
 //
 // Fonctions :
@@ -10,7 +10,7 @@
 //   { msn: [lignes de poste] }.
 // - importOpenNcSynthesis() : lit le JSON des NC et remplit state.openNcSynthesis.
 // - importContourExportPlanning(force) : importe le planning contour-export.
-// - loadInterventionState() : lit intervention-state.json.
+// - loadInterventionState() : lit intervention-state2.json.
 // - saveInterventionEntry(nc, changes) : relit, modifie une NC, réécrit le fichier.
 // - isAlertPoste(label) : vrai pour les postes Painting / Waiting.
 // - currentStationFromPlanning(planningRows) : station actuelle d'un msn.
@@ -27,7 +27,7 @@ function msnJoinKey(value) {
 }
 
 // Les JSON (Open NC, planning) vivent tous dans le dossier dashboardData
-// (à côté de intervention-state.json). Le JSON Open NC est produit par Excel
+// (à côté de intervention-state2.json). Le JSON Open NC est produit par Excel
 // et lu tel quel ; seul le planning contour-export est importé depuis un xlsx.
 //
 // Ne reparse le xlsx que si son File.lastModified a changé depuis le dernier

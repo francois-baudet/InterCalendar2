@@ -48,7 +48,7 @@ async function loadAllSources() {
         refreshView();
         state.refreshButton.disabled = false;
         hideFolderHints();
-        setStatus(`Connecté — ${Object.keys(state.openNcSynthesis).length} NC Open NC, ${Object.keys(state.zaesNc).length} lignes Zaes.`);
+        setStatus(`Connecté — ${Object.keys(state.openNcSynthesis).length} NC SEP, ${Object.keys(state.zaesNc).length} lignes Zaes.`);
     } catch (err) {
         console.error(err);
         setStatus(`Erreur de chargement : ${err.message}`);
@@ -62,7 +62,7 @@ async function refreshAllSources() {
         // du planning xlsx et le reparse toujours (geste explicite).
         await Promise.all([importOpenNcSynthesis(), importZaes(), importContourExportPlanning(true)]);
         refreshView();
-        setStatus(`Sources rafraîchies — ${Object.keys(state.openNcSynthesis).length} NC Open NC, ${Object.keys(state.zaesNc).length} lignes Zaes.`);
+        setStatus(`Sources rafraîchies — ${Object.keys(state.openNcSynthesis).length} NC SEP, ${Object.keys(state.zaesNc).length} lignes Zaes.`);
     } catch (err) {
         console.error(err);
         setStatus(`Erreur de rafraîchissement : ${err.message}`);

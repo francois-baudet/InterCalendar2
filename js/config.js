@@ -8,7 +8,7 @@
 //
 // Le dashboard utilise 2 dossiers : "contourExportPlanning" (source xlsx en
 // LECTURE SEULE, réimportée dans son JSON) et "dashboardData", seul dossier où
-// il écrit (intervention-state.json, contour-export-planning.json). Le JSON
+// il écrit (intervention-state2.json, contour-export-planning.json). Le JSON
 // Open NC est généré par Excel à chaque sauvegarde dans "dashboardData" : il
 // est simplement relu, sans dossier source dédié.
 //
@@ -31,7 +31,7 @@ const DIRECTORIES = {
     dashboardData: {
         label: "Données du dashboard (dossier dédié)",
         expectedPath: "\\\\SREUVLR230.ONE.AD\\S007\\Colomiers\\ZAST\\Organisation ZAST\\test_francois\\app\\json",
-        interventionStateJson: "intervention-state.json",
+        interventionStateJson: "intervention-state2.json",
     },
 };
 
