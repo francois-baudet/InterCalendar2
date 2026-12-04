@@ -367,11 +367,104 @@ body {
     padding: 0.3rem 0.4rem;
 }
 
+/* Onglets de la section backlog : aspect d'onglets de navigateur.
+   Première rangée = source (Open NC / Zaes), chacune avec sa couleur ;
+   deuxième rangée = vue (à planifier / passées), en gris. */
+.panel--backlog .tabs {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.25rem;
+    padding: 0 0.25rem;
+    border-bottom: 1px solid #d1d5db;
+    margin-bottom: 0.75rem;
+}
+
+.panel--backlog .tab {
+    margin-bottom: -1px;
+    padding: 0.4rem 0.9rem;
+    border: 1px solid #d1d5db;
+    border-bottom: 1px solid #d1d5db;
+    border-radius: 0.5rem 0.5rem 0 0;
+    background: #f3f4f6;
+    color: #4b5563;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.panel--backlog .tab:hover {
+    filter: brightness(0.96);
+}
+
+.panel--backlog .tab.active {
+    background: white;
+    border-bottom-color: white;
+    color: #111827;
+    font-weight: 600;
+}
+
+.panel--backlog .source-tab[data-source="openNc"] {
+    background: #dbeafe;
+    border-color: #93c5fd;
+}
+
+.panel--backlog .source-tab[data-source="zaes"] {
+    background: #fef3c7;
+    border-color: #fcd34d;
+}
+
+.panel--backlog .source-tab.active[data-source="openNc"] {
+    background: #bfdbfe;
+    box-shadow: inset 0 3px 0 #2563eb;
+}
+
+.panel--backlog .source-tab.active[data-source="zaes"] {
+    background: #fde68a;
+    box-shadow: inset 0 3px 0 #d97706;
+}
+
+/* Poignée entre la colonne backlog et le calendrier (voir layout-resize.js) */
+.panel-resizer {
+    flex: 0 0 8px;
+    position: relative;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.panel-resizer::after {
+    content: "";
+    position: absolute;
+    top: 20%;
+    bottom: 20%;
+    left: 50%;
+    width: 3px;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: #d1d5db;
+}
+
+.panel-resizer:hover::after,
+.panel-resizer--active::after {
+    background: #1c366e;
+}
+
+body.is-resizing {
+    cursor: col-resize;
+    user-select: none;
+}
+
 /* Un peu de responsif */
 @media (max-width: 900px) {
     .layout {
         flex-direction: column;
         height: auto;
+    }
+
+    .panel--backlog {
+        flex: none !important;
+    }
+
+    .panel-resizer {
+        display: none;
     }
 
     .calendar-grid {
