@@ -111,7 +111,8 @@ function loadSettingsFromStorage() {
         tabs: Array.isArray(stored.tabs) ? stored.tabs : clone(DEFAULT_TABS),
         backlogCards: stored.backlogCards && typeof stored.backlogCards === "object" ? stored.backlogCards : {},
         planningCards: Array.isArray(stored.planningCards) ? stored.planningCards : null,
-        customFields: Array.isArray(stored.customFields) ? stored.customFields : [],
+        customFields: (Array.isArray(stored.customFields) ? stored.customFields : [])
+            .map(field => ({ ...field, type: customFieldType(field) })),
         people: Array.isArray(stored.people) ? stored.people : [],
         currentPerson: typeof stored.currentPerson === "string" ? stored.currentPerson : "",
         grouping: { ...DEFAULT_GROUPING, ...(stored.grouping || {}) },
@@ -148,6 +149,29 @@ function getTab(id) {
 
 function getCustomFields() {
     return getSettings().customFields;
+}
+
+// Types proposés pour un champ personnalisé. Un champ « date » s'édite avec un
+// sélecteur de date sur les cartes et dans la fiche.
+const CUSTOM_FIELD_TYPES = [
+    { value: "texte", label: "Texte" },
+    { value: "date", label: "Date" },
+];
+
+// Type d'un champ personnalisé. Sans type enregistré, le champ « Prochaine
+// dispo » est une date, les autres sont du texte.
+function customFieldType(field) {
+    if (CUSTOM_FIELD_TYPES.some(type => type.value === field.type)) return field.type;
+    return /prochaine\s+dispo/i.test(field.label || "") ? "date" : "texte";
+}
+
+// Valeur d'un champ date au format attendu par <input type="date"> (AAAA-MM-JJ).
+// Accepte aussi JJ/MM/AAAA ; toute autre valeur est rendue vide.
+function dateInputValue(value) {
+    const text = String(value || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    const fr = text.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    return fr ? `${fr[3]}-${fr[2]}-${fr[1]}` : "";
 }
 
 // Colonnes des JSON relevées au dernier import, par onglet. Stockées dans le
@@ -305,11 +329,16 @@ function cardLines(task, rows) {
             current = { no: lineNo, items: [] };
             lines.push(current);
         }
+        // Type d'un champ personnalisé (texte ou date) : sert à l'édition sur la carte.
+        const customField = row.key.startsWith("c:")
+            ? getCustomFields().find(field => field.id === row.key.slice(2))
+            : null;
         current.items.push({
             key: row.key,
             label: row.label,
             text: value,
             value,
+            fieldType: customField ? customFieldType(customField) : "texte",
             legend: row.legend !== false,
             bold: !!row.bold,
             align: FIELD_ALIGNS.includes(row.align) ? row.align : "left",
@@ -572,9 +601,14 @@ function renderSettingsForm(draft) {
         })
     );
 
+    const typeOptions = selected => CUSTOM_FIELD_TYPES
+        .map(type => `<option value="${type.value}" ${type.value === selected ? "selected" : ""}>${type.label}</option>`)
+        .join("");
+
     const customRows = draft.customFields.map(field => `
         <div class="settings-custom-row">
             <input type="text" data-custom-id="${escapeHtml(field.id)}" value="${escapeHtml(field.label)}">
+            <select data-custom-type="${escapeHtml(field.id)}">${typeOptions(customFieldType(field))}</select>
             <button type="button" data-action="remove-field" data-id="${escapeHtml(field.id)}">Supprimer</button>
         </div>`).join("") || "<p class=\"settings-hint\">Aucun champ personnalisé.</p>";
 
@@ -624,6 +658,7 @@ function renderSettingsForm(draft) {
         ${customRows}
         <div class="settings-custom-row">
             <input type="text" id="new-field-label" placeholder="Nom du nouveau champ">
+            <select id="new-field-type">${typeOptions("texte")}</select>
             <button type="button" data-action="add-field">Ajouter</button>
         </div>
 
@@ -712,7 +747,11 @@ function readSettingsForm(form) {
     tabs.forEach(tab => { backlogCards[tab.id] = rowsOf(tab.id); });
 
     const customFields = [...form.querySelectorAll("[data-custom-id]")]
-        .map(input => ({ id: input.dataset.customId, label: input.value.trim() }))
+        .map(input => {
+            const typeSelect = input.closest(".settings-custom-row").querySelector("[data-custom-type]");
+            const type = typeSelect ? typeSelect.value : "texte";
+            return { id: input.dataset.customId, label: input.value.trim(), type };
+        })
         .filter(field => field.label);
 
     const people = [...new Set(
@@ -796,7 +835,8 @@ function wireSettingsPage() {
         } else if (action === "add-field") {
             const label = document.getElementById("new-field-label").value.trim();
             if (!label) return;
-            draft.customFields.push({ id: `custom_${Date.now()}`, label });
+            const type = document.getElementById("new-field-type").value;
+            draft.customFields.push({ id: `custom_${Date.now()}`, label, type });
         } else if (action === "remove-field") {
             const id = button.dataset.id;
             draft.customFields = draft.customFields.filter(field => field.id !== id);

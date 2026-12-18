@@ -121,9 +121,10 @@ function createTaskCard(task, options = {}) {
                 // le nom de la valeur dans intervention-state2.json (ic, c_id...).
                 if (item.legend) field.append(`${item.label} : `);
                 const input = document.createElement("input");
-                input.type = "text";
+                const isDate = item.fieldType === "date";
+                input.type = isDate ? "date" : "text";
                 input.className = "task-card-input";
-                input.value = item.value;
+                input.value = isDate ? dateInputValue(item.value) : item.value;
                 input.draggable = false;
                 input.placeholder = item.label;
                 input.addEventListener("mousedown", event => event.stopPropagation());
@@ -156,7 +157,9 @@ function createTaskCard(task, options = {}) {
     // Un second clic sur la carte déjà sélectionnée désélectionne.
     if (options.selectable) {
         card.addEventListener("click", event => {
-            if (event.target.closest("select")) return;
+            // Un clic sur un menu ou un champ de saisie ne doit pas re-rendre la
+            // liste (sinon le champ disparaît et perd le focus).
+            if (event.target.closest("select, input")) return;
             const nextNc = state.selectedTaskNc === task.nc ? null : task.nc;
             card.dispatchEvent(new CustomEvent("task-card-select", {
                 bubbles: true,

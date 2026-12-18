@@ -29,12 +29,14 @@ function field(label, value) {
 // Champ texte éditable (ic, poste_ic...). Le changement est propagé via
 // l'événement DOM "task-field-change" (écouté une seule fois par main.js),
 // cohérent avec "task-status-change" utilisé pour le sélecteur de statut.
-function editableField(label, fieldName, value) {
+// `type` : "text" (défaut) ou "date" (champ personnalisé de type date).
+function editableField(label, fieldName, value, type = "text") {
+    const shown = type === "date" ? dateInputValue(value) : value;
     return `
         <dt><label for="modal-field-${fieldName}">${escapeHtml(label)}</label></dt>
         <dd>
-            <input type="text" class="modal-input" id="modal-field-${fieldName}"
-                   data-field="${fieldName}" value="${escapeHtml(value)}">
+            <input type="${type === "date" ? "date" : "text"}" class="modal-input" id="modal-field-${fieldName}"
+                   data-field="${fieldName}" value="${escapeHtml(shown)}">
         </dd>
     `;
 }
@@ -205,7 +207,7 @@ function renderTaskModalContent(task) {
             ${editableField("Heure intervention", "heure_inter", task.heure_inter)}
             ${statusField("Status intervention")}
             ${field("Date planifiée", task.plannedDate)}
-            ${getCustomFields().map(f => editableField(f.label, f.id, task[f.id] || "")).join("")}
+            ${getCustomFields().map(f => editableField(f.label, f.id, task[f.id] || "", f.type)).join("")}
             ${assigneesField(task)}
         </dl>
 
