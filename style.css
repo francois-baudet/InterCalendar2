@@ -564,6 +564,12 @@ body {
 .task-card.tone-rose { background: #ffe4e6; border-color: #fb7185; }
 .task-card.tone-gray { background: #f3f4f6; border-color: #9ca3af; }
 
+/* Liseret : cartes assignées à la personne choisie (« Je suis », paramètres).
+   Placé après les couleurs d'onglet pour ne pas être écrasé. */
+.task-card.task-card--mine {
+    border-left: 4px solid #1c366e;
+}
+
 /* Symbole : NC ouverte d'un autre onglet sur le même msn */
 .task-card-impact {
     margin-left: 0.3rem;

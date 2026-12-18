@@ -113,6 +113,7 @@ function loadSettingsFromStorage() {
         planningCards: Array.isArray(stored.planningCards) ? stored.planningCards : null,
         customFields: Array.isArray(stored.customFields) ? stored.customFields : [],
         people: Array.isArray(stored.people) ? stored.people : [],
+        currentPerson: typeof stored.currentPerson === "string" ? stored.currentPerson : "",
         grouping: { ...DEFAULT_GROUPING, ...(stored.grouping || {}) },
     };
 }
@@ -583,6 +584,19 @@ function renderSettingsForm(draft) {
             <button type="button" data-action="remove-person" data-index="${index}">Supprimer</button>
         </div>`).join("") || "<p class=\"settings-hint\">Aucune personne définie.</p>";
 
+    // Choix de la personne connectée (« je suis »), parmi les personnes listées.
+    const meOptions = draft.people
+        .map(name => `<option value="${escapeHtml(name)}" ${name === draft.currentPerson ? "selected" : ""}>${escapeHtml(name)}</option>`)
+        .join("");
+    const meField = `
+        <label class="settings-row">
+            <span>Je suis</span>
+            <select name="current-person">
+                <option value="">— aucune —</option>
+                ${meOptions}
+            </select>
+        </label>`;
+
     body.innerHTML = `
         <h3>Sources de données</h3>
         <p class="settings-hint">Fichiers lus dans le dossier « Données du dashboard ». Un champ vide reprend le nom par défaut. Toute modification d'un onglet ou d'un fichier recharge les sources.</p>
@@ -616,6 +630,7 @@ function renderSettingsForm(draft) {
         <h3>Personnes</h3>
         <p class="settings-hint">Personnes auxquelles une intervention peut être assignée (une ou plusieurs). Renommer ou supprimer une personne ne modifie pas les interventions déjà assignées.</p>
         ${personRows}
+        ${meField}
         <div class="settings-custom-row">
             <input type="text" id="new-person-name" placeholder="Nom de la personne">
             <button type="button" data-action="add-person">Ajouter</button>
@@ -709,6 +724,9 @@ function readSettingsForm(form) {
         return input ? input.checked : false;
     };
 
+    // La personne choisie doit exister dans la liste (sinon : aucune).
+    const currentPersonChoice = val("current-person");
+
     return {
         sources,
         tabs,
@@ -716,6 +734,7 @@ function readSettingsForm(form) {
         planningCards: rowsOf("planning"),
         customFields,
         people,
+        currentPerson: people.includes(currentPersonChoice) ? currentPersonChoice : "",
         grouping: {
             enabled: checked("group-enabled"),
             crossTabs: checked("group-crossTabs"),
@@ -799,6 +818,7 @@ function wireSettingsPage() {
             planningCards: null,
             customFields: [],
             people: getSettings().people,
+            currentPerson: getSettings().currentPerson,
             grouping: { ...DEFAULT_GROUPING },
         });
     });

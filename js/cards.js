@@ -49,6 +49,13 @@ function createStatusInterSelect(task) {
     return select;
 }
 
+// Vrai si la NC est assignée à la personne choisie dans les paramètres
+// (« Je suis »). Affiché par un liseret sur la carte (classe task-card--mine).
+function isAssignedToMe(task) {
+    const me = getSettings().currentPerson;
+    return Boolean(me) && (task.assignees || []).includes(me);
+}
+
 // Crée une carte pour une tâche (affichage commun Kanban, calendrier et
 // sous-carte de groupe). `options.nested` ajoute un style de sous-carte.
 function createTaskCard(task, options = {}) {
@@ -61,6 +68,7 @@ function createTaskCard(task, options = {}) {
     const card = document.createElement("div");
     card.className = "task-card" +
         (task.tone ? " " + task.tone : "") +
+        (isAssignedToMe(task) ? " task-card--mine" : "") +
         (options.nested ? " task-card--nested" : "") +
         (isClosed ? " task-card--closed" : "") +
         (isSelected ? " task-card--selected" : "");
